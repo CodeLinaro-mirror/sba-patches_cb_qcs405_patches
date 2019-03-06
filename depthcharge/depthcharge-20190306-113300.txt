@@ -1,0 +1,2495 @@
+From 211c22a4b03e182949641d5055b003832bf9f0d7 Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Sun, 16 Sep 2018 18:13:49 +0530
+Subject: [PATCH 01/11] qcs405: Add new board Mistral
+
+BRANCH=none
+BUG=none
+TEST=build
+
+Change-Id: Ia89f1c026a570281946fe4d333f0230a6d3804fa
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ board/mistral/defconfig        | 30 ++++++++++++++++++++++++++++++
+ src/board/Kconfig              |  3 +++
+ src/board/mistral/Makefile.inc | 14 ++++++++++++++
+ src/board/mistral/board.c      | 36 ++++++++++++++++++++++++++++++++++++
+ 4 files changed, 83 insertions(+)
+ create mode 100644 board/mistral/defconfig
+ create mode 100644 src/board/mistral/Makefile.inc
+ create mode 100644 src/board/mistral/board.c
+
+diff --git a/board/mistral/defconfig b/board/mistral/defconfig
+new file mode 100644
+index 0000000..92eb1e1
+--- /dev/null
++++ b/board/mistral/defconfig
+@@ -0,0 +1,30 @@
++# Arch
++CONFIG_ARCH_ARM=y
++CONFIG_ARCH_ARM_V8=y
++
++# Board
++CONFIG_BOARD="mistral"
++
++# Image
++CONFIG_BASE_ADDRESS=0xB1000000
++CONFIG_HEAP_SIZE=0x01000000
++CONFIG_KERNEL_START=0xA8000000
++CONFIG_KERNEL_SIZE=0x08000000
++
++# Vboot
++#CONFIG_TPM2_MODE is not set
++CONFIG_MOCK_TPM=y
++CONFIG_VIRTUAL_DEV_SWITCH=y
++CONFIG_CROSSYSTEM_FDT=y
++CONFIG_NV_STORAGE_FLASH=y
++
++# Kernel format
++CONFIG_KERNEL_FIT=y
++CONFIG_KERNEL_FIT_FDT_ADDR=0xB0000000
++
++# Drivers
++#CONFIG_DRIVER_TPM_SPI is not set
++CONFIG_DRIVER_FLASH_SPI=y
++CONFIG_DRIVER_INPUT_USB=y
++
++# VIDEO
+diff --git a/src/board/Kconfig b/src/board/Kconfig
+index b9e6b65..45c3882 100644
+--- a/src/board/Kconfig
++++ b/src/board/Kconfig
+@@ -31,6 +31,9 @@ endif
+ if BOARD_DIR = "cheza"
+ source src/board/cheza/Kconfig
+ endif
++if BOARD_DIR = "mistral"
++source src/board/mistral/Kconfig
++endif
+ if BOARD_DIR = "cyan"
+ source src/board/cyan/Kconfig
+ endif
+diff --git a/src/board/mistral/Makefile.inc b/src/board/mistral/Makefile.inc
+new file mode 100644
+index 0000000..1099dda
+--- /dev/null
++++ b/src/board/mistral/Makefile.inc
+@@ -0,0 +1,14 @@
++##
++## Copyright (C) 2018, The Linux Foundation.  All rights reserved.
++##
++## This program is free software; you can redistribute it and/or modify
++## it under the terms of the GNU General Public License version 2 and
++## only version 2 as published by the Free Software Foundation.
++##
++## This program is distributed in the hope that it will be useful,
++## but WITHOUT ANY WARRANTY; without even the implied warranty of
++## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++## GNU General Public License for more details.
++##
++
++depthcharge-y += board.c
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+new file mode 100644
+index 0000000..646d527
+--- /dev/null
++++ b/src/board/mistral/board.c
+@@ -0,0 +1,36 @@
++/*
++ * This file is part of the coreboot project.
++ *
++ * Copyright (C) 2018, The Linux Foundation.  All rights reserved.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 and
++ * only version 2 as published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++#include <assert.h>
++#include <libpayload.h>
++
++#include "base/init_funcs.h"
++#include "config.h"
++#include "drivers/gpio/gpio.h"
++#include "vboot/util/flag.h"
++#include "boot/fit.h"
++
++static int board_setup(void)
++{
++	/* stub out required GPIOs for vboot */
++	flag_replace(FLAG_LIDSW, new_gpio_high());
++	flag_replace(FLAG_PWRSW, new_gpio_low());
++
++	fit_add_compat("qcom,qcs405-mtp");
++
++	return 0;
++}
++
++INIT_FUNC(board_setup);
+-- 
+QUALCOMM INDIA, on behalf of Qualcomm Innovation Center, Inc. is a member of Code Aurora Forum, hosted by The Linux Foundation
+
+From 1bb5279bf3b7c5c635647753642043f75230199f Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Mon, 17 Dec 2018 10:54:16 +0530
+Subject: [PATCH 02/11] mistral: Patch DT nodes for wifi calibration, mac &
+ country code
+
+This patch adds the DT entries for wifi calibration, MAC
+and country code in the wifi DT node.
+
+Change-Id: Ie2091efeebbd640367482157c548f68790ca8c44
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/board/mistral/board.c | 39 +++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 39 insertions(+)
+
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index 646d527..97f6b48 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -22,6 +22,41 @@
+ #include "vboot/util/flag.h"
+ #include "boot/fit.h"
+ 
++static const VpdDeviceTreeMap vpd_dt_map[] = {
++	{ "cherokee_mac", "/soc@0/wifi@0A000000/local-mac-address" },
++	{ "eth_wan_mac", "/soc@0/ethernet@7a80000/mdio/switch0@16/ports/port@2/local-mac-address" },
++	{ "eth_lan_mac", "/soc@0/ethernet@7a80000/mdio/switch0@16/ports/port@3/local-mac-address" },
++	{ "bluetooth_mac", "/soc@0/serial@78b2000/wcn3990-bt/local-bd-address" },
++	{ "cascade_mac", "/soc@0/pci@10000000/pcie@0/wifi@0,0/local-mac-address" },
++
++	{}
++};
++
++static const DtPathMap calibration_maps[] = {
++	{1, "/soc@0/pci@10000000/pcie@0/wifi@0,0/qcom,ath10k-pre-calibration-data",
++	"wifi_base64_calibration0"},
++	{}
++};
++
++static const DtPathMap cc_maps[] = {
++	{1, "/soc@0/wifi@0A000000", "qcom,ath10k-country-code"},
++	{}
++};
++
++static int fix_device_tree(DeviceTreeFixup *fixup, DeviceTree *tree)
++{
++	int rv = 0;
++
++	rv = dt_set_wifi_calibration(tree, calibration_maps);
++	rv |= dt_set_wifi_country_code(tree, cc_maps);
++
++	return rv;
++}
++
++static DeviceTreeFixup ipq_enet_fixup = {
++	.fixup = fix_device_tree
++};
++
+ static int board_setup(void)
+ {
+ 	/* stub out required GPIOs for vboot */
+@@ -30,6 +65,10 @@ static int board_setup(void)
+ 
+ 	fit_add_compat("qcom,qcs405-mtp");
+ 
++	dt_register_vpd_mac_fixup(vpd_dt_map);
++
++	list_insert_after(&ipq_enet_fixup.list_node, &device_tree_fixups);
++
+ 	return 0;
+ }
+ 
+-- 
+QUALCOMM INDIA, on behalf of Qualcomm Innovation Center, Inc. is a member of Code Aurora Forum, hosted by The Linux Foundation
+
+From 8bb06d2fb0959339d4bcd7dfb07dc56d05fb2a70 Mon Sep 17 00:00:00 2001
+From: Sricharan R <sricharan@codeaurora.org>
+Date: Thu, 11 Oct 2018 18:31:34 +0530
+Subject: [PATCH 03/11] TEMP: NOT FOR REVIEW: depthcharge: Add spi nor ram
+ emulate driver
+
+Change-Id: I17488c00388d3d550c987b69bc01091442b3cced
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+---
+ src/board/mistral/board.c |  8 ++++++++
+ src/drivers/flash/spi.c   | 41 +++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 49 insertions(+)
+
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index 97f6b48..f00e41d 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -21,6 +21,9 @@
+ #include "drivers/gpio/gpio.h"
+ #include "vboot/util/flag.h"
+ #include "boot/fit.h"
++#include "drivers/flash/spi.h"
++
++#define SPI_FLASH_SIMULATE
+ 
+ static const VpdDeviceTreeMap vpd_dt_map[] = {
+ 	{ "cherokee_mac", "/soc@0/wifi@0A000000/local-mac-address" },
+@@ -69,6 +72,11 @@ static int board_setup(void)
+ 
+ 	list_insert_after(&ipq_enet_fixup.list_node, &device_tree_fixups);
+ 
++#ifdef SPI_FLASH_SIMULATE
++       SpiFlash *flash = new_spi_flash(NULL);
++       flash_set_ops(&flash->ops);
++#endif
++
+ 	return 0;
+ }
+ 
+diff --git a/src/drivers/flash/spi.c b/src/drivers/flash/spi.c
+index c39c01a..43ab6e6 100644
+--- a/src/drivers/flash/spi.c
++++ b/src/drivers/flash/spi.c
+@@ -24,6 +24,9 @@
+ #include "drivers/bus/spi/spi.h"
+ #include "drivers/flash/spi.h"
+ 
++#define SPI_FLASH_EMULATE
++#define ROM_BASE 0xA0000000                     /* Above cbmem_top() */
++
+ typedef enum {
+ 	ReadCommand = 3,
+ 	ReadSr1Command = 5,
+@@ -35,6 +38,15 @@ typedef enum {
+ 
+ static void *spi_flash_read(FlashOps *me, uint32_t offset, uint32_t size)
+ {
++#ifdef SPI_FLASH_EMULATE
++        void *ap = (void *)ROM_BASE;
++        SpiFlash *flash = container_of(me, SpiFlash, ops);
++        uint8_t *buf = flash->cache + offset;
++
++        ap += offset;
++        memcpy(buf, ap, size);
++        return buf;
++#else
+ 	SpiFlash *flash = container_of(me, SpiFlash, ops);
+ 	uint8_t *data = flash->cache + offset;
+ 
+@@ -65,6 +77,7 @@ static void *spi_flash_read(FlashOps *me, uint32_t offset, uint32_t size)
+ 	}
+ 
+ 	return data;
++#endif
+ }
+ 
+ /* Generate a 10 us 'CS inactive' pulse. */
+@@ -100,6 +113,7 @@ static int toggle_cs(SpiFlash *flash, const char *phase)
+ /*
+  * Check if a programming/erase error occurred.
+  */
++#ifndef SPI_FLASH_EMULATE
+ static int check_error(SpiFlash *flash, uint8_t status)
+ {
+ 	uint8_t id[6];	/* worst-case scenario for Spansion */
+@@ -130,11 +144,13 @@ static int check_error(SpiFlash *flash, uint8_t status)
+ 
+ 	return 0;
+ }
++#endif
+ 
+ /*
+  * Poll device status register until write/erase operation has completed or
+  * timed out. Returns zero on success.
+  */
++#ifndef SPI_FLASH_EMULATE
+ static int operation_failed(SpiFlash *flash, const char *opname)
+ {
+ 	uint8_t value;
+@@ -172,6 +188,7 @@ static int operation_failed(SpiFlash *flash, const char *opname)
+ 	printf("%s: timeout waiting for %s completion\n", __func__, opname);
+ 	return -1;
+ }
++#endif
+ 
+ /*
+  * This checks if the status register protect bit is set. Write-protection
+@@ -181,6 +198,9 @@ static int operation_failed(SpiFlash *flash, const char *opname)
+  */
+ static int spi_flash_is_wp_enabled(struct FlashOps *ops)
+ {
++#ifdef SPI_FLASH_EMULATE
++	return 0;
++#else
+ 	int value = ops->read_status(ops);
+ 
+ 	/*
+@@ -189,8 +209,10 @@ static int spi_flash_is_wp_enabled(struct FlashOps *ops)
+ 	 * ID and take appropriate action (like with error checking).
+ 	 */
+ 	return value & (1 << 7) ? 1 : 0;
++#endif
+ }
+ 
++#ifndef SPI_FLASH_EMULATE
+ /*
+  * Write or erase the flash. To write, pass a buffer and size; to erase,
+  * pass null for the buffer.
+@@ -258,6 +280,7 @@ static int spi_flash_modify(SpiFlash *flash, const void *buffer,
+ 
+ 	return rv;
+ }
++#endif
+ 
+ #define SPI_FLASH_WRITE_PAGE_LIMIT (1 << 8)
+ #define SPI_WRITE_PAGE_MASK (~(SPI_FLASH_WRITE_PAGE_LIMIT - 1))
+@@ -265,6 +288,15 @@ static int spi_flash_modify(SpiFlash *flash, const void *buffer,
+ static int spi_flash_write(FlashOps *me, const void *buffer,
+ 				uint32_t offset, uint32_t size)
+ {
++#ifdef SPI_FLASH_EMULATE
++        void *ap = (void *)ROM_BASE;
++        SpiFlash *flash = container_of(me, SpiFlash, ops);
++        uint8_t *buf = flash->cache + offset;
++
++        ap += offset;
++        memcpy(ap, buf, size);
++        return size;
++#else
+ 	SpiFlash *flash = container_of(me, SpiFlash, ops);
+ 	uint32_t written = 0;
+ 
+@@ -290,10 +322,14 @@ static int spi_flash_write(FlashOps *me, const void *buffer,
+ 	}
+ 
+ 	return written;
++#endif
+ }
+ 
+ static int spi_flash_erase(FlashOps *me, uint32_t start, uint32_t size)
+ {
++#ifdef SPI_FLASH_EMULATE
++	return size;
++#else
+ 	SpiFlash *flash = container_of(me, SpiFlash, ops);
+ 	uint32_t sector_size = me->sector_size;
+ 
+@@ -310,6 +346,7 @@ static int spi_flash_erase(FlashOps *me, uint32_t start, uint32_t size)
+ 			break;
+ 	}
+ 	return offset;
++#endif
+ }
+ 
+ static int spi_flash_read_status(FlashOps *me)
+@@ -349,6 +386,9 @@ fail:
+ 
+ static int spi_flash_write_status(FlashOps *me, uint8_t status)
+ {
++#ifdef SPI_FLASH_EMULATE
++	return 0;
++#else
+ 	int ret = -1;
+ 	SpiFlash *flash = container_of(me, SpiFlash, ops);
+ 
+@@ -393,6 +433,7 @@ fail:
+ 		ret = -1;
+ 	}
+ 	return ret;
++#endif
+ }
+ 
+ SpiFlash *new_spi_flash(SpiOps *spi)
+-- 
+QUALCOMM INDIA, on behalf of Qualcomm Innovation Center, Inc. is a member of Code Aurora Forum, hosted by The Linux Foundation
+
+From e442dcd24431a37b78670c529cca2235304ed9cc Mon Sep 17 00:00:00 2001
+From: Vijayavardhan Vennapusa <vvreddy@codeaurora.org>
+Date: Tue, 16 Oct 2018 19:05:13 +0530
+Subject: [PATCH 04/11] TEMP: NOT FOR REVIEW: depthcharge: Add USB host
+ controllers to XHCI stack
+
+Add required USB host controllers to XHCI stack for USB disk
+enumeration to work.
+
+Change-Id: I0ad2e2fa10c1ab5ee246336fe5b99e6bdbe9459b
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+Signed-off-by: Vijayavardhan Vennapusa <vvreddy@codeaurora.org>
+---
+ src/board/mistral/board.c | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index f00e41d..bb7f957 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -15,6 +15,8 @@
+ 
+ #include <assert.h>
+ #include <libpayload.h>
++#include <stdio.h>
++#include <stdint.h>
+ 
+ #include "base/init_funcs.h"
+ #include "config.h"
+@@ -24,6 +26,7 @@
+ #include "drivers/flash/spi.h"
+ 
+ #define SPI_FLASH_SIMULATE
++#include "drivers/bus/usb/usb.h"
+ 
+ static const VpdDeviceTreeMap vpd_dt_map[] = {
+ 	{ "cherokee_mac", "/soc@0/wifi@0A000000/local-mac-address" },
+@@ -66,7 +69,14 @@ static int board_setup(void)
+ 	flag_replace(FLAG_LIDSW, new_gpio_high());
+ 	flag_replace(FLAG_PWRSW, new_gpio_low());
+ 
+-	fit_add_compat("qcom,qcs405-mtp");
++	printf("%s:Setting up USB HOST controller.\n", __func__);
++	//UsbHostController *usb_host1 = new_usb_hc(XHCI, 0x7580000);
++
++	//list_insert_after(&usb_host1->list_node, &usb_host_controllers);
++	UsbHostController *usb_host2 = new_usb_hc(XHCI, 0x78C0000);
++
++	list_insert_after(&usb_host2->list_node, &usb_host_controllers);
++	fit_add_compat("qcom,qcs404-evb");
+ 
+ 	dt_register_vpd_mac_fixup(vpd_dt_map);
+ 
+-- 
+QUALCOMM INDIA, on behalf of Qualcomm Innovation Center, Inc. is a member of Code Aurora Forum, hosted by The Linux Foundation
+
+From fbab5d68ee1c45fa90bbddcb31fbd53001bb1a13 Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Mon, 26 Nov 2018 14:52:47 +0530
+Subject: [PATCH 05/11] TEMP: NOT FOR REVIEW: qcs405: spi-nor working for
+ depthcharge
+
+Change-Id: I3989993fb039b2a75290647a8c77123ec5fd9ad5
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/board/mistral/board.c        |   2 +-
+ src/drivers/bus/spi/Kconfig      |   4 +
+ src/drivers/bus/spi/Makefile.inc |   1 +
+ src/drivers/bus/spi/qcs405.c     | 626 +++++++++++++++++++++++++++++++++++++++
+ src/drivers/bus/spi/qcs405.h     | 291 ++++++++++++++++++
+ src/drivers/flash/flash.c        |   1 +
+ src/drivers/flash/spi.c          |   7 +-
+ 7 files changed, 929 insertions(+), 3 deletions(-)
+ create mode 100644 src/drivers/bus/spi/qcs405.c
+ create mode 100644 src/drivers/bus/spi/qcs405.h
+
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index bb7f957..354ffde 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -24,8 +24,8 @@
+ #include "vboot/util/flag.h"
+ #include "boot/fit.h"
+ #include "drivers/flash/spi.h"
++#include "drivers/bus/spi/qcs405.h"
+ 
+-#define SPI_FLASH_SIMULATE
+ #include "drivers/bus/usb/usb.h"
+ 
+ static const VpdDeviceTreeMap vpd_dt_map[] = {
+diff --git a/src/drivers/bus/spi/Kconfig b/src/drivers/bus/spi/Kconfig
+index a8188f6..b417636 100644
+--- a/src/drivers/bus/spi/Kconfig
++++ b/src/drivers/bus/spi/Kconfig
+@@ -39,6 +39,10 @@ config DRIVER_BUS_SPI_IPQ40XX
+ 	bool "IPQ40XX SPI driver"
+ 	default n
+ 
++config DRIVER_BUS_SPI_QCS405
++	bool "QCS405 SPI driver"
++	default y
++
+ config DRIVER_BUS_SPI_ROCKCHIP
+ 	bool "RK3288 SPI driver"
+ 	default n
+diff --git a/src/drivers/bus/spi/Makefile.inc b/src/drivers/bus/spi/Makefile.inc
+index ca24133..d61f575 100644
+--- a/src/drivers/bus/spi/Makefile.inc
++++ b/src/drivers/bus/spi/Makefile.inc
+@@ -17,6 +17,7 @@ depthcharge-$(CONFIG_DRIVER_BUS_SPI_IMGTEC) += imgtec_spfi.c
+ depthcharge-$(CONFIG_DRIVER_BUS_SPI_INTEL_GSPI) += intel_gspi.c
+ depthcharge-$(CONFIG_DRIVER_BUS_SPI_IPQ806X) += ipq806x.c
+ depthcharge-$(CONFIG_DRIVER_BUS_SPI_IPQ40XX) += ipq40xx.c
++depthcharge-$(CONFIG_DRIVER_BUS_SPI_QCS405) += qcs405.c
+ depthcharge-$(CONFIG_DRIVER_BUS_SPI_ROCKCHIP) += rockchip.c
+ depthcharge-$(CONFIG_DRIVER_BUS_SPI_TEGRA) += tegra.c
+ depthcharge-$(CONFIG_DRIVER_BUS_SPI_BCM_QSPI) += bcm_qspi.c
+diff --git a/src/drivers/bus/spi/qcs405.c b/src/drivers/bus/spi/qcs405.c
+new file mode 100644
+index 0000000..675871a
+--- /dev/null
++++ b/src/drivers/bus/spi/qcs405.c
+@@ -0,0 +1,626 @@
++/*
++ * Copyright (c) 2012, 2016 The Linux Foundation. All rights reserved.
++ *
++ * Copyright 2014 Google Inc.
++ *
++ * See file CREDITS for list of people who contributed to this
++ * project.
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation; either version 2 of
++ * the License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but without any warranty; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++#include <libpayload.h>
++#include "base/container_of.h"
++#include "qcs405.h"
++#include "drivers/storage/mtd/mtd.h"
++
++static void write_force_cs(SpiOps *ops, int assert);
++
++static int check_bit_state(void *reg_addr, int bit_num, int val, int us_delay)
++{
++	unsigned int count = TIMEOUT_CNT;
++	unsigned int bit_val = ((readl(reg_addr) >> bit_num) & 0x01);
++
++	while (bit_val != val) {
++		count--;
++		if (count == 0)
++			return -ETIMEDOUT;
++		udelay(us_delay);
++		bit_val = ((readl(reg_addr) >> bit_num) & 0x01);
++	}
++
++	return SUCCESS;
++}
++
++/*
++ * Check whether QUPn State is valid
++ */
++static int check_qup_state_valid(struct ipq_spi_slave *ds)
++{
++
++	return check_bit_state(ds->regs->qup_state, QUP_STATE_VALID_BIT,
++				QUP_STATE_VALID, 1);
++
++}
++
++/*
++ * Configure QUPn Core state
++ */
++static int config_spi_state(struct ipq_spi_slave *ds, unsigned int state)
++{
++	uint32_t val;
++	int ret = SUCCESS;
++
++	ret = check_qup_state_valid(ds);
++	if (ret != SUCCESS)
++		return ret;
++
++	switch (state) {
++	case SPI_RUN_STATE:
++		/* Set the state to RUN */
++		val = ((readl(ds->regs->qup_state) & ~QUP_STATE_MASK)
++				| QUP_STATE_RUN_STATE);
++		writel(val, ds->regs->qup_state);
++		ret = check_qup_state_valid(ds);
++		if (ret != SUCCESS)
++			return ret;
++		ds->core_state = SPI_CORE_RUNNING;
++		break;
++	case SPI_RESET_STATE:
++		/* Set the state to RESET */
++		val = ((readl(ds->regs->qup_state) & ~QUP_STATE_MASK)
++				| QUP_STATE_RESET_STATE);
++		writel(val, ds->regs->qup_state);
++		ret = check_qup_state_valid(ds);
++		if (ret != SUCCESS)
++			return ret;
++		ds->core_state = SPI_CORE_RESET;
++		break;
++	default:
++		printf("unsupported QUP SPI state : %d\n", state);
++		ret = -EINVAL;
++		break;
++	}
++
++	return ret;
++}
++
++/*
++ * Set QUPn SPI Mode
++ */
++static void spi_set_mode(struct ipq_spi_slave *ds, unsigned int mode)
++{
++	unsigned int clk_idle_state;
++	unsigned int input_first_mode;
++	uint32_t val;
++
++	switch (mode) {
++	case SPI_MODE0:
++		clk_idle_state = 0;
++		input_first_mode = SPI_INPUT_FIRST_MODE;
++		break;
++	case SPI_MODE1:
++		clk_idle_state = 0;
++		input_first_mode = 0;
++		break;
++	case SPI_MODE2:
++		clk_idle_state = 1;
++		input_first_mode = SPI_INPUT_FIRST_MODE;
++		break;
++	case SPI_MODE3:
++		clk_idle_state = 1;
++		input_first_mode = 0;
++		break;
++	default:
++		printf("err : unsupported spi mode : %d\n", mode);
++		return;
++	}
++
++	val = readl(ds->regs->spi_config);
++	val |= input_first_mode;
++	writel(val, ds->regs->spi_config);
++
++	val = readl(ds->regs->io_control);
++	if (clk_idle_state)
++		val |= SPI_IO_CONTROL_CLOCK_IDLE_HIGH;
++	else
++		val &= ~SPI_IO_CONTROL_CLOCK_IDLE_HIGH;
++
++	writel(val, ds->regs->io_control);
++}
++/*
++ * Reset entire QUP and all mini cores
++ */
++static void spi_reset(struct ipq_spi_slave *ds)
++{
++	writel(0x1, ds->regs->qup_sw_reset);
++	udelay(5);
++}
++
++static struct ipq_spi_slave spi_slave_pool[2];
++
++void spi_init(void)
++{
++	/* just in case */
++	memset(spi_slave_pool, 0, sizeof(spi_slave_pool));
++
++}
++
++void spi_setup_slave(unsigned int bus, unsigned int cs,
++			struct ipq_spi_slave *ds)
++{
++	/*
++	 * QCA BLSP supports SPI Flash
++	 * on different BLSP0 and BLSP1
++	 * with different number of chip selects (CS, channels):
++	 */
++	if ((bus < BLSP0_SPI) || (bus > BLSP5_SPI)
++		|| ((bus == BLSP0_SPI) && (cs > 2))
++		|| ((bus == BLSP5_SPI) && (cs > 0))) {
++		printf(
++			"SPI error: unsupported bus %d (Supported busses 0, 1 and 2) or chipselect\n",
++			bus);
++		return;
++	}
++
++	ds->slave.bus	= bus;
++	ds->slave.cs	= cs;
++	ds->regs	= &spi_reg[bus];
++
++	/*
++	 * TODO(vbendeb):
++	 * hardcoded frequency and mode - we might need to find a way
++	 * to configure this
++	 */
++	ds->freq = 10000000;
++	ds->mode = SPI_MODE3;
++}
++
++/*
++ * BLSP QUPn SPI Hardware Initialisation
++ */
++static int spi_hw_init(struct ipq_spi_slave *ds)
++{
++	int ret;
++
++	ds->initialized = 0;
++
++	/* QUPn module configuration */
++	spi_reset(ds);
++
++	/* Set the QUPn state */
++	ret = config_spi_state(ds, SPI_RESET_STATE);
++	if (ret)
++		return ret;
++
++	/*
++	 * Configure Mini core to SPI core with Input Output enabled,
++	 * SPI master, N = 8 bits
++	 */
++	clrsetbits_le32(ds->regs->qup_config, (QUP_CONFIG_MINI_CORE_MSK |
++					       QUP_CONF_INPUT_MSK |
++					       QUP_CONF_OUTPUT_MSK |
++					       SPI_BIT_WORD_MSK),
++					      (QUP_CONFIG_MINI_CORE_SPI |
++					       QUP_CONF_INPUT_ENA |
++					       QUP_CONF_OUTPUT_ENA |
++					       SPI_8_BIT_WORD));
++
++	/*
++	 * Configure Input first SPI protocol,
++	 * SPI master mode and no loopback
++	 */
++	clrsetbits_le32(ds->regs->spi_config, (LOOP_BACK_MSK |
++					       SLAVE_OPERATION_MSK),
++					      (NO_LOOP_BACK |
++					       SLAVE_OPERATION));
++
++	/*
++	 * Configure SPI IO Control Register
++	 * CLK_ALWAYS_ON = 0
++	 * MX_CS_MODE = 0
++	 * NO_TRI_STATE = 1
++	 */
++	writel((CLK_ALWAYS_ON | NO_TRI_STATE),
++				ds->regs->io_control);
++
++	/*
++	 * Configure SPI IO Modes.
++	 * OUTPUT_BIT_SHIFT_EN = 1
++	 * INPUT_MODE = Block Mode
++	 * OUTPUT MODE = Block Mode
++	 */
++	clrsetbits_le32(ds->regs->qup_io_modes, (OUTPUT_BIT_SHIFT_MSK |
++						 INPUT_BLOCK_MODE_MSK |
++						 OUTPUT_BLOCK_MODE_MSK),
++						(OUTPUT_BIT_SHIFT_EN |
++						 INPUT_BLOCK_MODE |
++						 OUTPUT_BLOCK_MODE));
++
++	spi_set_mode(ds, ds->mode);
++
++	/* Disable Error mask */
++	writel(0, ds->regs->error_flags_en);
++	writel(0, ds->regs->qup_error_flags_en);
++
++	writel(0, ds->regs->qup_deassert_wait);
++
++	ds->initialized = 1;
++
++	return SUCCESS;
++}
++
++static int spi_claim_bus(SpiOps *spi_ops)
++{
++	struct ipq_spi_slave *ds = to_ipq_spi(spi_ops);
++	unsigned int ret;
++
++	ret = spi_hw_init(ds);
++	if (ret)
++		return -EIO;
++
++	write_force_cs(spi_ops, 1);
++
++	ret = config_spi_state(ds, SPI_RESET_STATE);
++	if (ret != SUCCESS)
++		return ret;
++
++	return SUCCESS;
++}
++
++static int spi_release_bus(SpiOps *ops)
++{
++	struct ipq_spi_slave *ds = to_ipq_spi(ops);
++
++	write_force_cs(ops, 0);
++
++	/* Reset the SPI hardware */
++	spi_reset(ds);
++	ds->initialized = 0;
++
++	return 0;
++}
++
++static void write_force_cs(SpiOps *ops, int assert)
++{
++	struct ipq_spi_slave *ds = to_ipq_spi(ops);
++
++	if (assert)
++		clrsetbits_le32(ds->regs->io_control,
++			FORCE_CS_MSK, FORCE_CS_EN);
++	else
++		clrsetbits_le32(ds->regs->io_control,
++			FORCE_CS_MSK, FORCE_CS_DIS);
++
++	return;
++
++}
++
++/*
++ * Function to write data to OUTPUT FIFO
++ */
++static void spi_write_byte(struct ipq_spi_slave *ds, unsigned char data)
++{
++	/* Wait for space in the FIFO */
++	while ((readl(ds->regs->qup_operational) & QUP_OUTPUT_FIFO_FULL))
++		udelay(1);
++
++	/* Write the byte of data */
++	writel(data, ds->regs->qup_output_fifo);
++}
++
++/*
++ * Function to read data from Input FIFO
++ */
++static unsigned char spi_read_byte(struct ipq_spi_slave *ds)
++{
++	/* Wait for Data in FIFO */
++	while (!(readl(ds->regs->qup_operational) &
++			QUP_DATA_AVAILABLE_FOR_READ)) {
++		udelay(1);
++	}
++
++	/* Read a byte of data */
++	return readl(ds->regs->qup_input_fifo) & 0xff;
++}
++
++/*
++ * Function to check wheather Input or Output FIFO
++ * has data to be serviced
++ */
++static int check_fifo_status(void *reg_addr)
++{
++	unsigned int count = TIMEOUT_CNT;
++	unsigned int status_flag;
++	unsigned int val;
++
++	do {
++		val = readl(reg_addr);
++		count--;
++		if (count == 0)
++			return -ETIMEDOUT;
++		status_flag = ((val & OUTPUT_SERVICE_FLAG) |
++				(val & INPUT_SERVICE_FLAG));
++	} while (!status_flag);
++
++	return SUCCESS;
++}
++
++/*
++ * Function to configure Input and Output enable/disable
++ */
++static void enable_io_config(struct ipq_spi_slave *ds,
++				uint32_t write_cnt, uint32_t read_cnt)
++{
++
++	if (write_cnt) {
++		clrsetbits_le32(ds->regs->qup_config,
++				QUP_CONF_OUTPUT_MSK, QUP_CONF_OUTPUT_ENA);
++	} else {
++		clrsetbits_le32(ds->regs->qup_config,
++				QUP_CONF_OUTPUT_MSK, QUP_CONF_NO_OUTPUT);
++	}
++
++	if (read_cnt) {
++		clrsetbits_le32(ds->regs->qup_config,
++				QUP_CONF_INPUT_MSK, QUP_CONF_INPUT_ENA);
++	} else {
++		clrsetbits_le32(ds->regs->qup_config,
++				QUP_CONF_INPUT_MSK, QUP_CONF_NO_INPUT);
++	}
++}
++
++/*
++ * Function to read bytes number of data from the Input FIFO
++ */
++static int __blsp_spi_read(struct ipq_spi_slave *ds, u8 *data_buffer,
++				unsigned int bytes)
++{
++	uint32_t val;
++	unsigned int i;
++	unsigned int read_bytes = bytes;
++	unsigned int fifo_count;
++	int ret = SUCCESS;
++	int state_config;
++
++	/* Configure no of bytes to read */
++	state_config = config_spi_state(ds, SPI_RESET_STATE);
++	if (state_config)
++		return state_config;
++
++	/* Configure input and output enable */
++	enable_io_config(ds, 0, read_bytes);
++
++	writel(bytes, ds->regs->qup_mx_input_count);
++
++	state_config = config_spi_state(ds, SPI_RUN_STATE);
++	if (state_config)
++		return state_config;
++
++	while (read_bytes) {
++		ret = check_fifo_status(ds->regs->qup_operational);
++		if (ret != SUCCESS)
++			goto out;
++
++		val = readl(ds->regs->qup_operational);
++		if (val & INPUT_SERVICE_FLAG) {
++			/*
++			 * acknowledge to hw that software will
++			 * read input data
++			 */
++			val &= INPUT_SERVICE_FLAG;
++			writel(val, ds->regs->qup_operational);
++
++			fifo_count = ((read_bytes > SPI_INPUT_BLOCK_SIZE) ?
++					SPI_INPUT_BLOCK_SIZE : read_bytes);
++
++			for (i = 0; i < fifo_count; i++) {
++				*data_buffer = spi_read_byte(ds);
++				data_buffer++;
++				read_bytes--;
++			}
++		}
++	}
++
++out:
++	/*
++	 * Put the SPI Core back in the Reset State
++	 * to end the transfer
++	 */
++	(void)config_spi_state(ds, SPI_RESET_STATE);
++
++	return ret;
++
++}
++
++static int blsp_spi_read(struct ipq_spi_slave *ds, u8 *data_buffer,
++				unsigned int bytes)
++{
++	int length, ret;
++
++	while (bytes) {
++		length = (bytes < MAX_COUNT_SIZE) ? bytes : MAX_COUNT_SIZE;
++
++		ret = __blsp_spi_read(ds, data_buffer, length);
++		if (ret != SUCCESS)
++			return ret;
++
++		data_buffer += length;
++		bytes -= length;
++	}
++
++	return 0;
++}
++
++/*
++ * Function to write data to the Output FIFO
++ */
++static int __blsp_spi_write(struct ipq_spi_slave *ds, const u8 *cmd_buffer,
++				unsigned int bytes)
++{
++	uint32_t val;
++	unsigned int i;
++	unsigned int write_len = bytes;
++	unsigned int read_len = bytes;
++	unsigned int fifo_count;
++	int ret = SUCCESS;
++	int state_config;
++
++	state_config = config_spi_state(ds, SPI_RESET_STATE);
++	if (state_config)
++		return state_config;
++
++	/* No of bytes to be written in Output FIFO */
++	writel(bytes, ds->regs->qup_mx_output_count);
++	writel(bytes, ds->regs->qup_mx_input_count);
++	state_config = config_spi_state(ds, SPI_RUN_STATE);
++	if (state_config)
++		return state_config;
++
++	/* Configure input and output enable */
++	enable_io_config(ds, write_len, read_len);
++
++	/*
++	 * read_len considered to ensure that we read the dummy data for the
++	 * write we performed. This is needed to ensure with WR-RD transaction
++	 * to get the actual data on the subsequent read cycle that happens
++	 */
++	while (write_len || read_len) {
++
++		ret = check_fifo_status(ds->regs->qup_operational);
++		if (ret != SUCCESS)
++			goto out;
++
++		val = readl(ds->regs->qup_operational);
++		if (val & OUTPUT_SERVICE_FLAG) {
++			/*
++			 * acknowledge to hw that software will write
++			 * expected output data
++			 */
++			val &= OUTPUT_SERVICE_FLAG;
++			writel(val, ds->regs->qup_operational);
++
++			if (write_len > SPI_OUTPUT_BLOCK_SIZE)
++				fifo_count = SPI_OUTPUT_BLOCK_SIZE;
++			else
++				fifo_count = write_len;
++
++			for (i = 0; i < fifo_count; i++) {
++				/* Write actual data to output FIFO */
++				spi_write_byte(ds, *cmd_buffer);
++				cmd_buffer++;
++				write_len--;
++			}
++		}
++		if (val & INPUT_SERVICE_FLAG) {
++			/*
++			 * acknowledge to hw that software
++			 * will read input data
++			 */
++			val &= INPUT_SERVICE_FLAG;
++			writel(val, ds->regs->qup_operational);
++
++			if (read_len > SPI_INPUT_BLOCK_SIZE)
++				fifo_count = SPI_INPUT_BLOCK_SIZE;
++			else
++				fifo_count = read_len;
++
++			for (i = 0; i < fifo_count; i++) {
++				/* Read dummy data for the data written */
++				(void)spi_read_byte(ds);
++
++				/*
++				 * Decrement the write count after reading the
++				 * dummy data from the device. This is to make
++				 * sure we read dummy data before we write the
++				 * data to fifo
++				 */
++				read_len--;
++			}
++		}
++	}
++
++out:
++	/*
++	 * Put the SPI Core back in the Reset State
++	 * to end the transfer
++	 */
++	(void)config_spi_state(ds, SPI_RESET_STATE);
++
++	return ret;
++}
++
++static int blsp_spi_write(struct ipq_spi_slave *ds, u8 *cmd_buffer,
++			  unsigned int bytes)
++{
++	int length, ret;
++
++	while (bytes) {
++		length = (bytes < MAX_COUNT_SIZE) ? bytes : MAX_COUNT_SIZE;
++
++		ret = __blsp_spi_write(ds, cmd_buffer, length);
++		if (ret != SUCCESS)
++			return ret;
++
++		cmd_buffer += length;
++		bytes -= length;
++	}
++
++	return 0;
++}
++
++unsigned int spi_crop_chunk(unsigned int cmd_len, unsigned int buf_len)
++{
++	return (MAX_PACKET_COUNT < buf_len)? MAX_PACKET_COUNT : buf_len;
++}
++/*
++ * This function is invoked with either tx_buf or rx_buf.
++ * Calling this function with both null does a chip select change.
++ */
++int spi_xfer(SpiOps *ops, void *din, const void *dout, uint32_t bytes)
++{
++	struct ipq_spi_slave *ds = to_ipq_spi(ops);
++	u8 *txp = (u8 *)dout;
++	u8 *rxp = (u8 *)din;
++	int ret;
++	//printf("------transfering-- \n");
++	//write_force_cs(ops, 1);
++	if (dout != NULL) {
++		//printf("--transfer-spi-write--\n");
++		ret = blsp_spi_write(ds, txp, bytes);
++		if (ret != SUCCESS)
++			return ret;
++	}
++
++	if (din != NULL) {
++//		printf("--transfer-spi-read--\n");
++		ret = blsp_spi_read(ds, rxp, bytes);
++		if (ret != SUCCESS)
++			return ret;
++	}
++	//write_force_cs(ops, 0);
++
++	return ret;
++}
++
++SpiController *new_spi(unsigned bus_num, unsigned cs)
++{
++//	printf("------new_spi-- : \n");
++	SpiController *bus = xzalloc(sizeof(*bus));
++
++	if (bus) {
++		bus->ops.start = spi_claim_bus;
++		bus->ops.transfer = spi_xfer;
++		bus->ops.stop = spi_release_bus;
++		spi_setup_slave(bus_num, cs, &bus->ipq_spi_slave);
++	}
++
++	return bus;
++}
+diff --git a/src/drivers/bus/spi/qcs405.h b/src/drivers/bus/spi/qcs405.h
+new file mode 100644
+index 0000000..c12e8b1
+--- /dev/null
++++ b/src/drivers/bus/spi/qcs405.h
+@@ -0,0 +1,291 @@
++/*
++ * Copyright (c) 2012, 2016 The Linux Foundation. All rights reserved.
++ * Copyright 2014 Google Inc.
++ *
++ * See file CREDITS for list of people who contributed to this
++ * project.
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation; either version 2 of
++ * the License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but without any warranty; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 59 Temple Place, Suite 330, Boston,
++ * MA 02111-1307 USA
++ */
++
++#ifndef _QCS405_SPI_H_
++#define _QCS405_SPI_H_
++
++#include "drivers/flash/spi.h"
++#include "drivers/bus/spi/spi.h"
++
++#define QUP0_BASE	((unsigned char *)0x7AF5000u)
++#define QUP1_BASE	((unsigned char *)0x78b6000u)
++#define QUP2_BASE	((unsigned char *)0x78b7000u)
++#define QUP3_BASE	((unsigned char *)0x78b8000u)
++
++#define BLSP_QUP0_REG_BASE		(QUP0_BASE + 0x00000000)
++#define BLSP_QUP1_REG_BASE		(QUP1_BASE + 0x00000000)
++#define BLSP_QUP2_REG_BASE		(QUP2_BASE + 0x00000000)
++#define BLSP_QUP3_REG_BASE		(QUP3_BASE + 0x00000000)
++
++#define BLSP0_SPI_CONFIG_REG		(BLSP_QUP0_REG_BASE + 0x00000300)
++#define BLSP1_SPI_CONFIG_REG		(BLSP_QUP1_REG_BASE + 0x00000300)
++#define BLSP5_SPI_CONFIG_REG		(BLSP_QUP0_REG_BASE + 0x00000300)
++
++#define BLSP0_SPI_IO_CONTROL_REG	(BLSP_QUP0_REG_BASE + 0x00000304)
++#define BLSP1_SPI_IO_CONTROL_REG	(BLSP_QUP1_REG_BASE + 0x00000304)
++#define BLSP5_SPI_IO_CONTROL_REG	(BLSP_QUP0_REG_BASE + 0x00000304)
++
++#define BLSP0_SPI_ERROR_FLAGS_REG	(BLSP_QUP0_REG_BASE + 0x00000308)
++#define BLSP1_SPI_ERROR_FLAGS_REG	(BLSP_QUP1_REG_BASE + 0x00000308)
++#define BLSP5_SPI_ERROR_FLAGS_REG	(BLSP_QUP0_REG_BASE + 0x00000308)
++
++#define BLSP0_SPI_DEASSERT_WAIT_REG	(BLSP_QUP0_REG_BASE + 0x00000310)
++#define BLSP1_SPI_DEASSERT_WAIT_REG	(BLSP_QUP1_REG_BASE + 0x00000310)
++#define BLSP5_SPI_DEASSERT_WAIT_REG	(BLSP_QUP0_REG_BASE + 0x00000310)
++#define BLSP0_SPI_ERROR_FLAGS_EN_REG	(BLSP_QUP0_REG_BASE + 0x0000030c)
++#define BLSP1_SPI_ERROR_FLAGS_EN_REG	(BLSP_QUP1_REG_BASE + 0x0000030c)
++#define BLSP5_SPI_ERROR_FLAGS_EN_REG	(BLSP_QUP0_REG_BASE + 0x0000030c)
++
++#define BLSP_QUP0_CONFIG_REG		(BLSP_QUP0_REG_BASE + 0x00000000)
++#define BLSP_QUP1_CONFIG_REG		(BLSP_QUP1_REG_BASE + 0x00000000)
++
++#define BLSP_QUP0_ERROR_FLAGS_REG	(BLSP_QUP0_REG_BASE      + 0x0000001c)
++#define BLSP_QUP1_ERROR_FLAGS_REG	(BLSP_QUP1_REG_BASE      + 0x0000001c)
++
++#define BLSP_QUP0_ERROR_FLAGS_EN_REG	(BLSP_QUP0_REG_BASE + 0x00000020)
++#define BLSP_QUP1_ERROR_FLAGS_EN_REG	(BLSP_QUP1_REG_BASE + 0x00000020)
++
++#define BLSP_QUP0_OPERATIONAL_MASK	(BLSP_QUP0_REG_BASE + 0x00000028)
++#define BLSP_QUP1_OPERATIONAL_MASK	(BLSP_QUP1_REG_BASE + 0x00000028)
++
++#define BLSP_QUP0_OPERATIONAL_REG	(BLSP_QUP0_REG_BASE + 0x00000018)
++#define BLSP_QUP1_OPERATIONAL_REG	(BLSP_QUP1_REG_BASE + 0x00000018)
++
++#define BLSP_QUP0_IO_MODES_REG		(BLSP_QUP0_REG_BASE + 0x00000008)
++#define BLSP_QUP1_IO_MODES_REG		(BLSP_QUP1_REG_BASE + 0x00000008)
++
++#define BLSP_QUP0_STATE_REG		(BLSP_QUP0_REG_BASE + 0x00000004)
++#define BLSP_QUP1_STATE_REG		(BLSP_QUP1_REG_BASE + 0x00000004)
++
++#define BLSP_QUP0_INPUT_FIFOc_REG(c) \
++		(BLSP_QUP0_REG_BASE + 0x00000218 + 4 * (c))
++#define BLSP_QUP1_INPUT_FIFOc_REG(c) \
++		(BLSP_QUP1_REG_BASE + 0x00000218 + 4 * (c))
++
++#define BLSP_QUP0_OUTPUT_FIFOc_REG(c) \
++		(BLSP_QUP0_REG_BASE + 0x00000110 + 4 * (c))
++#define BLSP_QUP1_OUTPUT_FIFOc_REG(c) \
++		(BLSP_QUP1_REG_BASE + 0x00000110 + 4 * (c))
++
++#define BLSP_QUP0_MX_INPUT_COUNT_REG	(BLSP_QUP0_REG_BASE + 0x00000200)
++#define BLSP_QUP1_MX_INPUT_COUNT_REG	(BLSP_QUP1_REG_BASE + 0x00000200)
++
++#define BLSP_QUP0_MX_OUTPUT_COUNT_REG	(BLSP_QUP0_REG_BASE + 0x00000100)
++#define BLSP_QUP1_MX_OUTPUT_COUNT_REG	(BLSP_QUP1_REG_BASE + 0x00000100)
++
++#define BLSP_QUP0_SW_RESET_REG		(BLSP_QUP0_REG_BASE + 0x0000000c)
++#define BLSP_QUP1_SW_RESET_REG		(BLSP_QUP1_REG_BASE + 0x0000000c)
++
++#define QUP_STATE_VALID_BIT			2
++#define QUP_STATE_VALID				1
++#define QUP_STATE_MASK				0x3
++#define QUP_CONFIG_MINI_CORE_MSK		(0x0F << 8)
++#define QUP_CONFIG_MINI_CORE_SPI		(1 << 8)
++#define QUP_CONFIG_MINI_CORE_I2C		(2 << 8)
++#define QUP_CONF_INPUT_MSK			(1 << 7)
++#define QUP_CONF_INPUT_ENA			(0 << 7)
++#define QUP_CONF_NO_INPUT			(1 << 7)
++#define QUP_CONF_OUTPUT_MSK			(1 << 6)
++#define QUP_CONF_OUTPUT_ENA			(0 << 6)
++#define QUP_CONF_NO_OUTPUT			(1 << 6)
++#define QUP_STATE_RUN_STATE			0x1
++#define QUP_STATE_RESET_STATE			0x0
++#define QUP_STATE_PAUSE_STATE			0x3
++#define SPI_BIT_WORD_MSK			0x1F
++#define SPI_8_BIT_WORD				0x07
++#define LOOP_BACK_MSK				(1 << 8)
++#define NO_LOOP_BACK				(0 << 8)
++#define SLAVE_OPERATION_MSK			(1 << 5)
++#define SLAVE_OPERATION				(0 << 5)
++#define CLK_ALWAYS_ON				(0 << 9)
++#define MX_CS_MODE				(1 << 8)
++#define NO_TRI_STATE				(1 << 0)
++#define FORCE_CS_MSK				(1 << 11)
++#define FORCE_CS_EN				(1 << 11)
++#define FORCE_CS_DIS				(0 << 11)
++#define OUTPUT_BIT_SHIFT_MSK			(1 << 16)
++#define OUTPUT_BIT_SHIFT_EN			(1 << 16)
++#define INPUT_BLOCK_MODE_MSK			(0x03 << 12)
++#define INPUT_BLOCK_MODE			(0x01 << 12)
++#define OUTPUT_BLOCK_MODE_MSK			(0x03 << 10)
++#define OUTPUT_BLOCK_MODE			(0x01 << 10)
++
++#define SPI_INPUT_FIRST_MODE			(1 << 9)
++#define SPI_IO_CONTROL_CLOCK_IDLE_HIGH		(1 << 10)
++#define QUP_DATA_AVAILABLE_FOR_READ		(1 << 5)
++#define QUP_OUTPUT_FIFO_NOT_EMPTY		(1 << 4)
++#define OUTPUT_SERVICE_FLAG			(1 << 8)
++#define INPUT_SERVICE_FLAG			(1 << 9)
++#define QUP_OUTPUT_FIFO_FULL			(1 << 6)
++#define SPI_INPUT_BLOCK_SIZE			4
++#define SPI_OUTPUT_BLOCK_SIZE			4
++#define MSM_QUP_MAX_FREQ			51200000
++#define MAX_COUNT_SIZE				0xffff
++
++#define SPI_RESET_STATE				0
++#define SPI_RUN_STATE				1
++#define SPI_CORE_RESET				0
++#define SPI_CORE_RUNNING			1
++#define SPI_MODE0				0
++#define SPI_MODE1				1
++#define SPI_MODE2				2
++#define SPI_MODE3				3
++#define BLSP0_SPI				0
++#define BLSP1_SPI				1
++#define BLSP5_SPI				5
++
++struct blsp_spi {
++	void *spi_config;
++	void *io_control;
++	void *error_flags;
++	void *error_flags_en;
++	void *qup_config;
++	void *qup_error_flags;
++	void *qup_error_flags_en;
++	void *qup_operational;
++	void *qup_io_modes;
++	void *qup_state;
++	void *qup_input_fifo;
++	void *qup_output_fifo;
++	void *qup_mx_input_count;
++	void *qup_mx_output_count;
++	void *qup_sw_reset;
++	void *qup_ns_reg;
++	void *qup_md_reg;
++	void *qup_op_mask;
++	void *qup_deassert_wait;
++};
++
++static const struct blsp_spi spi_reg[] = {
++	/* BLSP0 registers for SPI interface */
++	{
++		BLSP0_SPI_CONFIG_REG,
++		BLSP0_SPI_IO_CONTROL_REG,
++		BLSP0_SPI_ERROR_FLAGS_REG,
++		BLSP0_SPI_ERROR_FLAGS_EN_REG,
++		BLSP_QUP0_CONFIG_REG,
++		BLSP_QUP0_ERROR_FLAGS_REG,
++		BLSP_QUP0_ERROR_FLAGS_EN_REG,
++		BLSP_QUP0_OPERATIONAL_REG,
++		BLSP_QUP0_IO_MODES_REG,
++		BLSP_QUP0_STATE_REG,
++		BLSP_QUP0_INPUT_FIFOc_REG(0),
++		BLSP_QUP0_OUTPUT_FIFOc_REG(0),
++		BLSP_QUP0_MX_INPUT_COUNT_REG,
++		BLSP_QUP0_MX_OUTPUT_COUNT_REG,
++		BLSP_QUP0_SW_RESET_REG,
++		0,
++		0,
++		BLSP_QUP0_OPERATIONAL_MASK,
++		BLSP0_SPI_DEASSERT_WAIT_REG,
++	},
++	/* BLSP1 registers for SPI interface */
++	{
++		BLSP1_SPI_CONFIG_REG,
++		BLSP1_SPI_IO_CONTROL_REG,
++		BLSP1_SPI_ERROR_FLAGS_REG,
++		BLSP1_SPI_ERROR_FLAGS_EN_REG,
++		BLSP_QUP1_CONFIG_REG,
++		BLSP_QUP1_ERROR_FLAGS_REG,
++		BLSP_QUP1_ERROR_FLAGS_EN_REG,
++		BLSP_QUP1_OPERATIONAL_REG,
++		BLSP_QUP1_IO_MODES_REG,
++		BLSP_QUP1_STATE_REG,
++		BLSP_QUP1_INPUT_FIFOc_REG(0),
++		BLSP_QUP1_OUTPUT_FIFOc_REG(0),
++		BLSP_QUP1_MX_INPUT_COUNT_REG,
++		BLSP_QUP1_MX_OUTPUT_COUNT_REG,
++		BLSP_QUP1_SW_RESET_REG,
++		0,
++		0,
++		BLSP_QUP0_OPERATIONAL_MASK,
++		BLSP0_SPI_DEASSERT_WAIT_REG,
++	},{0},{0},{0},
++
++	/* BLSP5 registers for SPI interface */
++	{
++		BLSP5_SPI_CONFIG_REG,
++		BLSP5_SPI_IO_CONTROL_REG,
++		BLSP5_SPI_ERROR_FLAGS_REG,
++		BLSP5_SPI_ERROR_FLAGS_EN_REG,
++		BLSP_QUP0_CONFIG_REG,
++		BLSP_QUP0_ERROR_FLAGS_REG,
++		BLSP_QUP0_ERROR_FLAGS_EN_REG,
++		BLSP_QUP0_OPERATIONAL_REG,
++		BLSP_QUP0_IO_MODES_REG,
++		BLSP_QUP0_STATE_REG,
++		BLSP_QUP0_INPUT_FIFOc_REG(0),
++		BLSP_QUP0_OUTPUT_FIFOc_REG(0),
++		BLSP_QUP0_MX_INPUT_COUNT_REG,
++		BLSP_QUP0_MX_OUTPUT_COUNT_REG,
++		BLSP_QUP0_SW_RESET_REG,
++		0,
++		0,
++		BLSP_QUP0_OPERATIONAL_MASK,
++		BLSP5_SPI_DEASSERT_WAIT_REG,
++	},
++};
++
++#define SUCCESS		0
++
++#define DUMMY_DATA_VAL		0
++#define TIMEOUT_CNT		100
++
++/* MX_INPUT_COUNT and MX_OUTPUT_COUNT are 16-bits. Zero has a special meaning
++ * (count function disabled) and does not hold significance in the count. */
++#define MAX_PACKET_COUNT	((64 * KiB) - 1)
++
++
++struct spi_slave {
++        unsigned int    bus;
++        unsigned int    cs;
++        unsigned int    rw;
++};
++
++struct ipq_spi_slave {
++	struct spi_slave slave;
++	const struct blsp_spi *regs;
++	unsigned int core_state;
++	unsigned int mode;
++	unsigned int initialized;
++	unsigned long freq;
++	int allocated;
++};
++
++typedef struct {
++	SpiOps ops;
++	struct ipq_spi_slave ipq_spi_slave;
++} SpiController;
++
++static inline struct ipq_spi_slave *to_ipq_spi(SpiOps *spi_ops)
++{
++	SpiController *controller;
++
++	controller = container_of(spi_ops, SpiController, ops);
++
++	return &controller->ipq_spi_slave;
++}
++SpiController *new_spi(unsigned bus_num, unsigned cs);
++
++#endif /* _QCS405_SPI_H_ */
++
+diff --git a/src/drivers/flash/flash.c b/src/drivers/flash/flash.c
+index 68e73a2..dbfa32a 100644
+--- a/src/drivers/flash/flash.c
++++ b/src/drivers/flash/flash.c
+@@ -21,6 +21,7 @@
+ 
+ void *flash_read_ops(FlashOps *ops, uint32_t offset, uint32_t size)
+ {
++	//printf("!!hitting !!--\n");
+ 	die_if(!ops, "%s: No flash ops set.\n", __func__);
+ 	return ops->read(ops, offset, size);
+ }
+diff --git a/src/drivers/flash/spi.c b/src/drivers/flash/spi.c
+index 43ab6e6..bd52cce 100644
+--- a/src/drivers/flash/spi.c
++++ b/src/drivers/flash/spi.c
+@@ -24,9 +24,11 @@
+ #include "drivers/bus/spi/spi.h"
+ #include "drivers/flash/spi.h"
+ 
++
++#if 0
+ #define SPI_FLASH_EMULATE
+ #define ROM_BASE 0xA0000000                     /* Above cbmem_top() */
+-
++#endif
+ typedef enum {
+ 	ReadCommand = 3,
+ 	ReadSr1Command = 5,
+@@ -50,8 +52,8 @@ static void *spi_flash_read(FlashOps *me, uint32_t offset, uint32_t size)
+ 	SpiFlash *flash = container_of(me, SpiFlash, ops);
+ 	uint8_t *data = flash->cache + offset;
+ 
++	//printf("---going to read spi->start---");
+ 	assert(offset + size <= flash->rom_size);
+-
+ 	if (flash->spi->start(flash->spi)) {
+ 		printf("%s: Failed to start flash transaction.\n", __func__);
+ 		return NULL;
+@@ -300,6 +302,7 @@ static int spi_flash_write(FlashOps *me, const void *buffer,
+ 	SpiFlash *flash = container_of(me, SpiFlash, ops);
+ 	uint32_t written = 0;
+ 
++	//printf("---spi_flash_write--offset:%u size:%u\n",offset, size);
+ 	assert(offset + size <= flash->rom_size);
+ 
+ 	/* Write in chunks guaranteed not to cross page boundaries, */
+-- 
+QUALCOMM INDIA, on behalf of Qualcomm Innovation Center, Inc. is a member of Code Aurora Forum, hosted by The Linux Foundation
+
+From 40032ff66296f772970d7c0341382cdc130f568c Mon Sep 17 00:00:00 2001
+From: Veerabhadrarao Badiganti <vbadigan@codeaurora.org>
+Date: Wed, 14 Nov 2018 11:29:47 +0530
+Subject: [PATCH 06/11] TEMP: NOT FOR REVIEW: mistral: Add eMMC support
+
+Enable eMMC support on Mistral
+
+Change-Id: I59230c5503982c18fce20f748e3e917b86b5604e
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+Signed-off-by: Veerabhadrarao Badiganti <vbadigan@codeaurora.org>
+---
+ board/mistral/defconfig   |  4 ++++
+ src/board/mistral/board.c | 17 +++++++++++++++++
+ 2 files changed, 21 insertions(+)
+
+diff --git a/board/mistral/defconfig b/board/mistral/defconfig
+index 92eb1e1..668d554 100644
+--- a/board/mistral/defconfig
++++ b/board/mistral/defconfig
+@@ -26,5 +26,9 @@ CONFIG_KERNEL_FIT_FDT_ADDR=0xB0000000
+ #CONFIG_DRIVER_TPM_SPI is not set
+ CONFIG_DRIVER_FLASH_SPI=y
+ CONFIG_DRIVER_INPUT_USB=y
++#eMMC/SD-card
++CONFIG_DRIVER_STORAGE_MMC=y
++CONFIG_DRIVER_SDHCI=y
++CONFIG_DRIVER_STORAGE_SDHCI_MSM=y
+ 
+ # VIDEO
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index 354ffde..63b6999 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -25,6 +25,11 @@
+ #include "boot/fit.h"
+ #include "drivers/flash/spi.h"
+ #include "drivers/bus/spi/qcs405.h"
++#include "drivers/storage/sdhci_msm.h"
++
++#define SDC1_HC_BASE		0x07804000
++#define SDC1_TLMM_CFG_ADDR	0x10C2000
++#define SDC1_MAX_CLK		1000000000
+ 
+ #include "drivers/bus/usb/usb.h"
+ 
+@@ -87,6 +92,18 @@ static int board_setup(void)
+        flash_set_ops(&flash->ops);
+ #endif
+ 
++	/* eMMC support */
++	SdhciHost *emmc;
++	emmc = new_sdhci_msm_host((void*)SDC1_HC_BASE,
++				SDHCI_PLATFORM_EMMC_1V8_POWER |
++				SDHCI_PLATFORM_NO_EMMC_HS200,
++				SDC1_MAX_CLK, (void*)SDC1_TLMM_CFG_ADDR,
++				NULL);
++	if (!emmc)
++		return -1;
++	list_insert_after(&emmc->mmc_ctrlr.ctrlr.list_node,
++			&fixed_block_dev_controllers);
++
+ 	return 0;
+ }
+ 
+-- 
+QUALCOMM INDIA, on behalf of Qualcomm Innovation Center, Inc. is a member of Code Aurora Forum, hosted by The Linux Foundation
+
+From 264561084f9325a2bf34f28f79f0b8766a68665d Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Tue, 27 Nov 2018 14:17:31 +0530
+Subject: [PATCH 07/11] TEMP: NOT FOR REVIEW: mistral [temp]: Added sdhci
+ drivers for QCS405
+
+All these changes would be merged as a part of sdm845
+outstanding patches. But including it here just to have
+sd card functionality working for qcs405.
+
+Change-Id: I361609dd6e633eb1649d584c3a4e7a709e879bd5
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/drivers/storage/Kconfig      |   6 +
+ src/drivers/storage/Makefile.inc |   1 +
+ src/drivers/storage/sdhci.c      |   2 +-
+ src/drivers/storage/sdhci.h      |   2 +
+ src/drivers/storage/sdhci_msm.c  | 265 +++++++++++++++++++++++++++++++++++++++
+ src/drivers/storage/sdhci_msm.h  |  75 +++++++++++
+ 6 files changed, 350 insertions(+), 1 deletion(-)
+ create mode 100644 src/drivers/storage/sdhci_msm.c
+ create mode 100644 src/drivers/storage/sdhci_msm.h
+
+diff --git a/src/drivers/storage/Kconfig b/src/drivers/storage/Kconfig
+index 3fcb5cd..a95c62b 100644
+--- a/src/drivers/storage/Kconfig
++++ b/src/drivers/storage/Kconfig
+@@ -95,4 +95,10 @@ config DRIVER_STORAGE_NVME
+ 	bool "NVMe driver"
+ 	default n
+ 
++config DRIVER_STORAGE_SDHCI_MSM
++	depends on DRIVER_STORAGE_MMC
++	depends on DRIVER_SDHCI
++	bool "MMC driver for Qcom MSM platforms"
++	default n
++
+ source src/drivers/storage/mtd/Kconfig
+diff --git a/src/drivers/storage/Makefile.inc b/src/drivers/storage/Makefile.inc
+index 9e186e8..817369e 100644
+--- a/src/drivers/storage/Makefile.inc
++++ b/src/drivers/storage/Makefile.inc
+@@ -30,3 +30,4 @@ depthcharge-$(CONFIG_DRIVER_STORAGE_NVME) += nvme.c
+ subdirs-y += mtd
+ depthcharge-$(CONFIG_DRIVER_STORAGE_MMC_MTK) += mtk_mmc.c bouncebuf.c
+ depthcharge-$(CONFIG_DRIVER_STORAGE_MMC_MVMAP2315) += mvmap2315_mmc.c bouncebuf.c
++depthcharge-$(CONFIG_DRIVER_STORAGE_SDHCI_MSM) += sdhci_msm.c
+diff --git a/src/drivers/storage/sdhci.c b/src/drivers/storage/sdhci.c
+index ab8caa5..f003dfa 100644
+--- a/src/drivers/storage/sdhci.c
++++ b/src/drivers/storage/sdhci.c
+@@ -748,7 +748,7 @@ static int sdhci_pre_init(SdhciHost *host)
+ 	return 0;
+ }
+ 
+-static int sdhci_init(SdhciHost *host)
++int sdhci_init(SdhciHost *host)
+ {
+ 	int rv = sdhci_pre_init(host);
+ 
+diff --git a/src/drivers/storage/sdhci.h b/src/drivers/storage/sdhci.h
+index 9e0c3f6..58693bd 100644
+--- a/src/drivers/storage/sdhci.h
++++ b/src/drivers/storage/sdhci.h
+@@ -316,6 +316,7 @@ struct sdhci_host {
+ 
+ 	int (*attach)(SdhciHost *host);
+ 	void (*set_control_reg)(SdhciHost *host);
++	void *private;
+ };
+ 
+ static inline void sdhci_writel(SdhciHost *host, u32 val, int reg)
+@@ -348,6 +349,7 @@ static inline u8 sdhci_readb(SdhciHost *host, int reg)
+ }
+ 
+ void add_sdhci(SdhciHost *host);
++int sdhci_init(SdhciHost *host);
+ void sdhci_set_ios(MmcCtrlr *mmc_ctrlr);
+ 
+ /* Add SDHCI controller from PCI */
+diff --git a/src/drivers/storage/sdhci_msm.c b/src/drivers/storage/sdhci_msm.c
+new file mode 100644
+index 0000000..0a0b951
+--- /dev/null
++++ b/src/drivers/storage/sdhci_msm.c
+@@ -0,0 +1,265 @@
++/*
++ * sdhci_msm.c - Qualcomm SDHCI Platform driver
++ *
++ * Copyright (C) 2018, The Linux Foundation.  All rights reserved.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 and
++ * only version 2 as published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++#include <string.h>
++#include <stdlib.h>
++#include <assert.h>
++#include <endian.h>
++#include <libpayload.h>
++#include <stdint.h>
++
++#include "config.h"
++#include "drivers/storage/blockdev.h"
++#include "drivers/storage/mmc.h"
++#include "drivers/storage/sdhci.h"
++#include "drivers/storage/sdhci_msm.h"
++
++/*
++ * msm specific SDHC initaliatilization
++ */
++static int sdhci_msm_init(SdhciHost *host)
++{
++	u32 host_version = 0;
++	u16 MajorVer = 0;
++	u8  MinorVer = 0;
++	u32 host_caps = 0, config = 0, pwr_irq, pwr_ctl;
++	SdhciMsmHost *MsmHost = NULL;
++
++	MsmHost = host->private;
++
++	/* Configure interface lines drive strenths */
++	if (host->removable)
++		writel(SDC2_TLMM_CONFIG, MsmHost->tlmm_addr);
++	else
++		writel(SDC1_TLMM_CONFIG, MsmHost->tlmm_addr);
++
++	/* Reset the vendor spec register to power on reset state. */
++	sdhci_writel(host, VENDOR_SPEC_FUN1_POR_VAL,
++			SDCC_HC_VENDOR_SPECIFIC_FUNC1);
++	sdhci_writel(host, VENDOR_SPEC_FUN3_POR_VAL,
++			SDCC_HC_VENDOR_SPECIFIC_FUNC3);
++
++	/* Read  host contoller version */
++	host_version = sdhci_readl(host, SDCC_SDCC_VERSION);
++	MajorVer = (host_version & SDCC_VER_MAJOR_MASK) >> SDCC_VER_MAJOR_SHIFT;
++	MinorVer = host_version & SDCC_VER_MINOR_MASK;
++
++	/* Read  host controller capabilities */
++	host_caps = sdhci_readl(host, SDHCI_CAPABILITIES);
++
++	/* Fix the base clock to max clock supported */
++	host_caps &= ~SDHCI_CLOCK_V3_BASE_MASK;
++	host_caps |= (host->clock_f_max/MMC_CLOCK_1MHZ) <<
++						SDHCI_CLOCK_BASE_SHIFT;
++
++	/*
++	 * Support for some capabilities is not advertised by newer controller
++	 * versions and must be explicitly enabled
++	 */
++	if (MajorVer >= 1 && MinorVer != 0x11 && MinorVer != 0x12) {
++		/* SD Card */
++		if (host->removable) {
++			host_caps |= SDHCI_CAN_VDD_300;
++		} else { /* eMMC */
++			host_caps |= SDHCI_CAN_VDD_180 | SDHCI_CAN_DO_8BIT;
++		}
++	}
++
++	/*
++	 * Update internal capabiliteis register so that these updated values
++	 * will get reflecetd in SDHCI_CAPABILITEIS register.
++	 */
++	sdhci_writel(host, host_caps, SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES0);
++
++	/*
++	 * Set the PAD_PWR_SWTICH_EN bit. And set it to based on host
++	 * capability.
++	 */
++	config = sdhci_readl(host, SDCC_HC_VENDOR_SPECIFIC_FUNC1);
++	config |= HC_IO_PAD_PWR_SWITCH_EN;
++	if (host_caps & SDHCI_CAN_VDD_300)
++		config &= ~HC_IO_PAD_PWR_SWITCH;
++	else if (host_caps & SDHCI_CAN_VDD_300)
++		config |= HC_IO_PAD_PWR_SWITCH;
++	sdhci_writel(host, config, SDCC_HC_VENDOR_SPECIFIC_FUNC1);
++
++	/*
++	 * Set SD power off, otherwise reset will result in pwr irq
++	 * Without setting bus off status, reset would fail.
++	 */
++	sdhci_writeb(host, 0x0, SDHCI_POWER_CONTROL);
++	udelay(10);
++
++	/*
++	 * Power on reset state may resulted power irq if previous status of
++	 * PWRCTL was either BUS_ON or IO_HIGH_V. Clear it and disable pwr irq
++	 */
++	pwr_irq = sdhci_readl(host, SDCC_HC_VENDOR_SPECIFIC_PWRCTL_STATUS_REG);
++	sdhci_writel(host, pwr_irq, SDCC_HC_VENDOR_SPECIFIC_PWRCTL_CLEAR_REG);
++	pwr_ctl = sdhci_readl(host, SDCC_HC_VENDOR_SPECIFIC_PWRCTL_CTL_REG);
++	if (pwr_irq & (BUS_ON | BUS_OFF))
++		pwr_ctl |= BUS_ON_SUCCESS;
++	if (pwr_irq & (IO_HIGH_V | IO_LOW_V))
++		pwr_ctl |= IO_SIG_SWITCH_SUCCESS;
++	sdhci_writel(host, pwr_ctl, SDCC_HC_VENDOR_SPECIFIC_PWRCTL_CTL_REG);
++	sdhci_writel(host, PWR_IRQ_MASK,
++			SDCC_HC_VENDOR_SPECIFIC_PWRCTL_MASK_REG);
++
++	/* Select the default clock (free running MCLK) */
++	sdhci_writew(host,
++		((sdhci_readw(host, SDCC_HC_VENDOR_SPECIFIC_FUNC1) &
++		~SDC4_MCLK_SEL_MASK) | SDC4_MCLK_SEL_DFLT),
++		SDCC_HC_VENDOR_SPECIFIC_FUNC1);
++
++	/*
++	 * Disable HC_SELECT_IN to be able to use the UHS mode select
++	 * configuration from Host Control2 register for all other modes.
++	 *
++	 * Write 0 to HC_SELECT_IN and HC_SELECT_IN_EN field in
++	 * VENDOR_SPEC_FUNC.
++	 */
++	sdhci_writew(host,
++		(sdhci_readw(host, SDCC_HC_VENDOR_SPECIFIC_FUNC1) &
++		 ~HC_SELECT_IN_EN &
++		 ~HC_SELECT_IN_MASK), SDCC_HC_VENDOR_SPECIFIC_FUNC1);
++
++	return RET_SUCCESS;
++}
++
++/*
++ * Host controller initialization, card detection & initalization.
++ */
++static int sdhci_msm_update(BlockDevCtrlrOps *me)
++{
++	int ret = RET_SUCCESS;
++	int card_presence = 1;
++	ListNode *after = NULL;
++	char *dev_name = NULL;
++	SdhciHost *host = container_of(me, SdhciHost, mmc_ctrlr.ctrlr.ops);
++	SdhciMsmHost *MsmHost = host->private;
++
++	/* Initialize necessary data structure and enable clock and power */
++	mmc_trace("Initializing SDHCI MSM host controller!\n");
++
++	if (host->removable) {
++		if (MsmHost->cd_gpio)
++			card_presence = gpio_get(MsmHost->cd_gpio);
++
++		if (MsmHost->cd_gpio) {
++			mmc_debug("SD card is %s present\n",
++					card_presence?"":"not");
++		} else {
++			mmc_error("cd-pin unavailable, force probe the card\n");
++		}
++
++		if (!card_presence) {
++			if (host->mmc_ctrlr.media) {
++				/*
++				 * A card was present but isn't any more.
++				 * Get rid of it.
++				 */
++				mmc_trace("card was removed, detach it\n");
++				list_remove
++					(&host->mmc_ctrlr.media->dev.list_node);
++				free(host->mmc_ctrlr.media);
++				host->mmc_ctrlr.media = NULL;
++				host->mmc_ctrlr.ctrlr.need_update = 1;
++				host->initialized = 0;
++			}
++			return RET_SUCCESS;
++		}
++
++		if (!host->mmc_ctrlr.media) {
++			/*
++			 * A card is present and not set up yet. Get it ready.
++			 */
++			mmc_trace("Attach the SD card\n");
++			dev_name = "SDCHI non-removable card";
++			after = &removable_block_devices;
++		} else {
++			mmc_error("Card is already attached - return\n");
++			return RET_SUCCESS;
++		}
++	} else {
++		dev_name = "SDCHI non-removable card";
++		after = &fixed_block_devices;
++	}
++
++	if (!host->initialized) {
++		ret = sdhci_msm_init(host);
++		if (ret != RET_SUCCESS) {
++			mmc_error("MMC:Error in platform specific SDHC init\n");
++			return RET_FAILURE;
++		}
++
++		if (sdhci_init(host))
++			return RET_FAILURE;
++	}
++
++	host->initialized = 1;
++
++	udelay(100);
++
++	if (mmc_setup_media(&host->mmc_ctrlr))
++		return RET_FAILURE;
++
++	host->mmc_ctrlr.media->dev.name = dev_name;
++	list_insert_after(&host->mmc_ctrlr.media->dev.list_node, after);
++
++	host->mmc_ctrlr.ctrlr.need_update = 0;
++
++	host->mmc_ctrlr.media->dev.removable = host->removable;
++	host->mmc_ctrlr.media->dev.ops.read = block_mmc_read;
++	host->mmc_ctrlr.media->dev.ops.write = block_mmc_write;
++	host->mmc_ctrlr.media->dev.ops.fill_write = block_mmc_fill_write;
++	host->mmc_ctrlr.media->dev.ops.new_stream = new_simple_stream;
++	host->mmc_ctrlr.media->dev.ops.erase = &block_mmc_erase;
++
++	return RET_SUCCESS;
++}
++
++/*
++ * This function will get invoked from board_setup()
++ */
++SdhciHost *new_sdhci_msm_host(void *ioaddr, int platform_info, int clock_max,
++				void *tlmmAddr, GpioOps *cd_gpio)
++{
++	SdhciHost *host;
++	SdhciMsmHost *MsmHost;
++
++	host = new_mem_sdhci_host(ioaddr, platform_info, MMC_CLOCK_400KHZ,
++				clock_max, clock_max/MMC_CLOCK_1MHZ);
++	if (!host) {
++		mmc_error("%s: Failed to instantiate SdhciHost\n", __func__);
++		goto out;
++	}
++
++	MsmHost = xzalloc(sizeof(SdhciMsmHost));
++	if (!MsmHost) {
++		mmc_error("%s: Failed to allocate MsmMmcHost\n", __func__);
++		goto out;
++	}
++	MsmHost->tlmm_addr = (u32 *)tlmmAddr;
++	MsmHost->cd_gpio = cd_gpio;
++
++	/* We don't need below quirk, so clear it */
++	host->quirks &= ~SDHCI_QUIRK_NO_SIMULT_VDD_AND_POWER;
++	/* Assign our own callbacks for update */
++	host->mmc_ctrlr.ctrlr.ops.update = &sdhci_msm_update;
++
++	host->private  = MsmHost;
++out:
++	return host;
++}
+diff --git a/src/drivers/storage/sdhci_msm.h b/src/drivers/storage/sdhci_msm.h
+new file mode 100644
+index 0000000..fab3bf6
+--- /dev/null
++++ b/src/drivers/storage/sdhci_msm.h
+@@ -0,0 +1,75 @@
++/*
++ * sdhci_msm.h - Header file for Qualcomm SDHCI Platform driver
++ *
++ * Copyright (C) 2018, The Linux Foundation.  All rights reserved.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 and
++ * only version 2 as published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++#ifndef __DRIVERS_STORAGE_SDHCI_MSM_H__
++#define __DRIVERS_STORAGE_SDHCI_MSM_H__
++
++#include "drivers/storage/mmc.h"
++#include "drivers/storage/sdhci.h"
++#include "drivers/gpio/gpio.h"
++
++/* Generic defines */
++#define RET_SUCCESS 0
++#define RET_FAILURE (-1)
++#define BIT(x)	(1 << (x))
++
++/* SDM specific defines */
++#define SDC1_TLMM_CONFIG	0x9FE4
++#define SDC2_TLMM_CONFIG	0x1FE4
++
++/* SDHC specific defines */
++#define SDCC_HC_VENDOR_SPECIFIC_FUNC1	0x20C
++#define VENDOR_SPEC_FUN1_POR_VAL	0xA0C
++#define SDC4_MCLK_SEL_MASK		(0x3<<8)
++#define SDC4_MCLK_SEL_DFLT		(0x2<<8)
++#define HC_IO_PAD_PWR_SWITCH_EN		BIT(15)
++#define HC_IO_PAD_PWR_SWITCH		BIT(16)
++#define HC_SELECT_IN_EN			BIT(18)
++#define HC_SELECT_IN_HS400		(6 << 19)
++#define HC_SELECT_IN_MASK		(7 << 19)
++#define SDCC_HC_VENDOR_SPECIFIC_FUNC3	0x250
++#define SDCC_HC_VENDOR_SPECIFIC_FUNC2	0x210
++#define VENDOR_SPEC_FUN3_POR_VAL	0x02226040
++#define SDCC_SDCC_VERSION		0x318
++#define SDCC_VER_MAJOR_MASK		0xF0000000
++#define SDCC_VER_MAJOR_SHIFT		28
++#define SDCC_VER_MINOR_MASK		0x000000FF
++#define SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES0		0x21C
++#define SDCC_HC_VENDOR_SPECIFIC_PWRCTL_STATUS_REG	0x240
++#define SDCC_HC_VENDOR_SPECIFIC_PWRCTL_MASK_REG		0x244
++#define SDCC_HC_VENDOR_SPECIFIC_PWRCTL_CLEAR_REG	0x248
++#define SDCC_HC_VENDOR_SPECIFIC_PWRCTL_CTL_REG		0x24C
++#define BUS_OFF				BIT(0)
++#define BUS_ON				BIT(1)
++#define IO_LOW_V			BIT(2)
++#define IO_HIGH_V			BIT(3)
++#define BUS_OFF_SUCCESS		BIT(0)
++#define BUS_ON_SUCCESS		BIT(1)
++#define IO_SIG_SWITCH_SUCCESS		BIT(2)
++#define IO_SIG_SWITCH_FAIL		BIT(3)
++#define PWR_IRQ_MASK			0x0
++
++#define MMC_CLOCK_400KHZ	(400000)
++#define MMC_CLOCK_1MHZ		(1000000)
++#define BASE_SDCLK 0x0
++
++typedef struct {
++	u32 *tlmm_addr;
++	GpioOps *cd_gpio;
++} SdhciMsmHost;
++
++SdhciHost *new_sdhci_msm_host(void *ioaddr, int platform_info,	int clock_max,
++				void *tlmmAddr, GpioOps *cd_gpio);
++#endif /* __DRIVERS_STORAGE_SDHCI_MSM_H__ */
+-- 
+QUALCOMM INDIA, on behalf of Qualcomm Innovation Center, Inc. is a member of Code Aurora Forum, hosted by The Linux Foundation
+
+From da6c26059ac9b6e95d98647686dea570e33987fa Mon Sep 17 00:00:00 2001
+From: santhosh hassan <sahassan@google.com>
+Date: Wed, 30 Jan 2019 23:13:25 -0800
+Subject: [PATCH 08/11] TEMP: NOT FOR REVIEW: google/mistral: Enable Mistral
+ DTB loading.
+
+BRANCH=none
+BUG=b:122082450
+TEST=Check if kernel loads qcs405 mistral dtb.
+
+Change-Id: I70bac5fe078e933a285d411f6fe60101f0101c0b
+Signed-off-by: Santhosh Hassan <sahassan@google.com>
+---
+ src/board/mistral/board.c | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index 63b6999..bb271e2 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -81,7 +81,6 @@ static int board_setup(void)
+ 	UsbHostController *usb_host2 = new_usb_hc(XHCI, 0x78C0000);
+ 
+ 	list_insert_after(&usb_host2->list_node, &usb_host_controllers);
+-	fit_add_compat("qcom,qcs404-evb");
+ 
+ 	dt_register_vpd_mac_fixup(vpd_dt_map);
+ 
+-- 
+QUALCOMM INDIA, on behalf of Qualcomm Innovation Center, Inc. is a member of Code Aurora Forum, hosted by The Linux Foundation
+
+From a8da2294d7dc12ff884c07099cc14c77f401f2e1 Mon Sep 17 00:00:00 2001
+From: Prudhvi Yarlagadda <pyarlaga@codeaurora.org>
+Date: Mon, 4 Feb 2019 13:02:07 +0530
+Subject: [PATCH 09/11] TEMP: NOT FOR REVIEW: qcs405: Add BLSP4 instance in
+ depthcharge for SPI
+
+Add BLSP4 instance in depthcharge for SPI
+
+Change-Id: Ica6b5974be64f1005d1695622d005545386a7129
+Signed-off-by: Prudhvi Yarlagadda <pyarlaga@codeaurora.org>
+---
+ src/drivers/bus/spi/qcs405.c | 58 ++++++++++++++++++++++++++++++--------------
+ src/drivers/bus/spi/qcs405.h | 51 ++++++++++++++++++++++++++++++++++++--
+ 2 files changed, 89 insertions(+), 20 deletions(-)
+
+diff --git a/src/drivers/bus/spi/qcs405.c b/src/drivers/bus/spi/qcs405.c
+index 675871a..4b2a2ec 100644
+--- a/src/drivers/bus/spi/qcs405.c
++++ b/src/drivers/bus/spi/qcs405.c
+@@ -1,5 +1,5 @@
+ /*
+- * Copyright (c) 2012, 2016 The Linux Foundation. All rights reserved.
++ * Copyright (c) 2012, 2016, 2019 The Linux Foundation. All rights reserved.
+  *
+  * Copyright 2014 Google Inc.
+  *
+@@ -20,6 +20,7 @@
+ #include "base/container_of.h"
+ #include "qcs405.h"
+ #include "drivers/storage/mtd/mtd.h"
++#include "drivers/timer/timer.h"
+ 
+ static void write_force_cs(SpiOps *ops, int assert);
+ 
+@@ -174,13 +175,11 @@ void spi_setup_slave(unsigned int bus, unsigned int cs,
+ 	ds->slave.cs	= cs;
+ 	ds->regs	= &spi_reg[bus];
+ 
+-	/*
+-	 * TODO(vbendeb):
+-	 * hardcoded frequency and mode - we might need to find a way
+-	 * to configure this
+-	 */
+ 	ds->freq = 10000000;
+-	ds->mode = SPI_MODE3;
++	if (bus == BLSP4_SPI)
++		ds->freq = 800000;
++	ds->mode = SPI_MODE0;
++//	ds->mode = SPI_MODE3;
+ }
+ 
+ /*
+@@ -389,6 +388,7 @@ static int __blsp_spi_read(struct ipq_spi_slave *ds, u8 *data_buffer,
+ 	unsigned int fifo_count;
+ 	int ret = SUCCESS;
+ 	int state_config;
++	struct stopwatch sw;
+ 
+ 	/* Configure no of bytes to read */
+ 	state_config = config_spi_state(ds, SPI_RESET_STATE);
+@@ -429,6 +429,18 @@ static int __blsp_spi_read(struct ipq_spi_slave *ds, u8 *data_buffer,
+ 		}
+ 	}
+ 
++	stopwatch_init_msecs_expire(&sw, 10);
++
++	do {
++		val = read32(ds->regs->qup_operational);
++		if (stopwatch_expired(&sw)) {
++			printf("Read timeout\n");
++			ret = -ETIMEDOUT;
++			goto out;
++		}
++
++	}while(!(val & MAX_INPUT_DONE_FLAG));
++
+ out:
+ 	/*
+ 	 * Put the SPI Core back in the Reset State
+@@ -449,8 +461,10 @@ static int blsp_spi_read(struct ipq_spi_slave *ds, u8 *data_buffer,
+ 		length = (bytes < MAX_COUNT_SIZE) ? bytes : MAX_COUNT_SIZE;
+ 
+ 		ret = __blsp_spi_read(ds, data_buffer, length);
+-		if (ret != SUCCESS)
++		if (ret != SUCCESS){
++			printf("Read failed ret = %d\n",ret);
+ 			return ret;
++		}
+ 
+ 		data_buffer += length;
+ 		bytes -= length;
+@@ -472,11 +486,14 @@ static int __blsp_spi_write(struct ipq_spi_slave *ds, const u8 *cmd_buffer,
+ 	unsigned int fifo_count;
+ 	int ret = SUCCESS;
+ 	int state_config;
++	struct stopwatch sw;
+ 
+ 	state_config = config_spi_state(ds, SPI_RESET_STATE);
+ 	if (state_config)
+ 		return state_config;
+ 
++	/* Configure input and output enable */
++	enable_io_config(ds, write_len, read_len);
+ 	/* No of bytes to be written in Output FIFO */
+ 	writel(bytes, ds->regs->qup_mx_output_count);
+ 	writel(bytes, ds->regs->qup_mx_input_count);
+@@ -484,9 +501,6 @@ static int __blsp_spi_write(struct ipq_spi_slave *ds, const u8 *cmd_buffer,
+ 	if (state_config)
+ 		return state_config;
+ 
+-	/* Configure input and output enable */
+-	enable_io_config(ds, write_len, read_len);
+-
+ 	/*
+ 	 * read_len considered to ensure that we read the dummy data for the
+ 	 * write we performed. This is needed to ensure with WR-RD transaction
+@@ -547,6 +561,18 @@ static int __blsp_spi_write(struct ipq_spi_slave *ds, const u8 *cmd_buffer,
+ 		}
+ 	}
+ 
++	stopwatch_init_msecs_expire(&sw, 10);
++
++	do {
++		val = read32(ds->regs->qup_operational);
++		if (stopwatch_expired(&sw)) {
++			printf("Write timeout\n");
++			ret = -ETIMEDOUT;
++			goto out;
++		}
++
++	}while(!(val & MAX_OUTPUT_DONE_FLAG));
++
+ out:
+ 	/*
+ 	 * Put the SPI Core back in the Reset State
+@@ -566,8 +592,10 @@ static int blsp_spi_write(struct ipq_spi_slave *ds, u8 *cmd_buffer,
+ 		length = (bytes < MAX_COUNT_SIZE) ? bytes : MAX_COUNT_SIZE;
+ 
+ 		ret = __blsp_spi_write(ds, cmd_buffer, length);
+-		if (ret != SUCCESS)
++		if (ret != SUCCESS) {
++			printf("Write failed ret = %d\n",ret);
+ 			return ret;
++		}
+ 
+ 		cmd_buffer += length;
+ 		bytes -= length;
+@@ -590,29 +618,23 @@ int spi_xfer(SpiOps *ops, void *din, const void *dout, uint32_t bytes)
+ 	u8 *txp = (u8 *)dout;
+ 	u8 *rxp = (u8 *)din;
+ 	int ret;
+-	//printf("------transfering-- \n");
+-	//write_force_cs(ops, 1);
+ 	if (dout != NULL) {
+-		//printf("--transfer-spi-write--\n");
+ 		ret = blsp_spi_write(ds, txp, bytes);
+ 		if (ret != SUCCESS)
+ 			return ret;
+ 	}
+ 
+ 	if (din != NULL) {
+-//		printf("--transfer-spi-read--\n");
+ 		ret = blsp_spi_read(ds, rxp, bytes);
+ 		if (ret != SUCCESS)
+ 			return ret;
+ 	}
+-	//write_force_cs(ops, 0);
+ 
+ 	return ret;
+ }
+ 
+ SpiController *new_spi(unsigned bus_num, unsigned cs)
+ {
+-//	printf("------new_spi-- : \n");
+ 	SpiController *bus = xzalloc(sizeof(*bus));
+ 
+ 	if (bus) {
+diff --git a/src/drivers/bus/spi/qcs405.h b/src/drivers/bus/spi/qcs405.h
+index c12e8b1..bd4d2ae 100644
+--- a/src/drivers/bus/spi/qcs405.h
++++ b/src/drivers/bus/spi/qcs405.h
+@@ -1,5 +1,5 @@
+ /*
+- * Copyright (c) 2012, 2016 The Linux Foundation. All rights reserved.
++ * Copyright (c) 2012, 2016, 2019 The Linux Foundation. All rights reserved.
+  * Copyright 2014 Google Inc.
+  *
+  * See file CREDITS for list of people who contributed to this
+@@ -31,70 +31,91 @@
+ #define QUP1_BASE	((unsigned char *)0x78b6000u)
+ #define QUP2_BASE	((unsigned char *)0x78b7000u)
+ #define QUP3_BASE	((unsigned char *)0x78b8000u)
++#define QUP4_BASE	((unsigned char *)0x78b9000u)
+ 
+ #define BLSP_QUP0_REG_BASE		(QUP0_BASE + 0x00000000)
+ #define BLSP_QUP1_REG_BASE		(QUP1_BASE + 0x00000000)
+ #define BLSP_QUP2_REG_BASE		(QUP2_BASE + 0x00000000)
+ #define BLSP_QUP3_REG_BASE		(QUP3_BASE + 0x00000000)
++#define BLSP_QUP4_REG_BASE		(QUP4_BASE + 0x00000000)
+ 
+ #define BLSP0_SPI_CONFIG_REG		(BLSP_QUP0_REG_BASE + 0x00000300)
+ #define BLSP1_SPI_CONFIG_REG		(BLSP_QUP1_REG_BASE + 0x00000300)
++#define BLSP4_SPI_CONFIG_REG		(BLSP_QUP4_REG_BASE + 0x00000300)
+ #define BLSP5_SPI_CONFIG_REG		(BLSP_QUP0_REG_BASE + 0x00000300)
+ 
+ #define BLSP0_SPI_IO_CONTROL_REG	(BLSP_QUP0_REG_BASE + 0x00000304)
+ #define BLSP1_SPI_IO_CONTROL_REG	(BLSP_QUP1_REG_BASE + 0x00000304)
++#define BLSP4_SPI_IO_CONTROL_REG	(BLSP_QUP4_REG_BASE + 0x00000304)
+ #define BLSP5_SPI_IO_CONTROL_REG	(BLSP_QUP0_REG_BASE + 0x00000304)
+ 
+ #define BLSP0_SPI_ERROR_FLAGS_REG	(BLSP_QUP0_REG_BASE + 0x00000308)
+ #define BLSP1_SPI_ERROR_FLAGS_REG	(BLSP_QUP1_REG_BASE + 0x00000308)
++#define BLSP4_SPI_ERROR_FLAGS_REG	(BLSP_QUP4_REG_BASE + 0x00000308)
+ #define BLSP5_SPI_ERROR_FLAGS_REG	(BLSP_QUP0_REG_BASE + 0x00000308)
+ 
+ #define BLSP0_SPI_DEASSERT_WAIT_REG	(BLSP_QUP0_REG_BASE + 0x00000310)
+ #define BLSP1_SPI_DEASSERT_WAIT_REG	(BLSP_QUP1_REG_BASE + 0x00000310)
++#define BLSP4_SPI_DEASSERT_WAIT_REG	(BLSP_QUP4_REG_BASE + 0x00000310)
+ #define BLSP5_SPI_DEASSERT_WAIT_REG	(BLSP_QUP0_REG_BASE + 0x00000310)
+ #define BLSP0_SPI_ERROR_FLAGS_EN_REG	(BLSP_QUP0_REG_BASE + 0x0000030c)
+ #define BLSP1_SPI_ERROR_FLAGS_EN_REG	(BLSP_QUP1_REG_BASE + 0x0000030c)
++#define BLSP4_SPI_ERROR_FLAGS_EN_REG	(BLSP_QUP4_REG_BASE + 0x0000030c)
+ #define BLSP5_SPI_ERROR_FLAGS_EN_REG	(BLSP_QUP0_REG_BASE + 0x0000030c)
+ 
+ #define BLSP_QUP0_CONFIG_REG		(BLSP_QUP0_REG_BASE + 0x00000000)
+ #define BLSP_QUP1_CONFIG_REG		(BLSP_QUP1_REG_BASE + 0x00000000)
++#define BLSP_QUP4_CONFIG_REG		(BLSP_QUP4_REG_BASE + 0x00000000)
+ 
+ #define BLSP_QUP0_ERROR_FLAGS_REG	(BLSP_QUP0_REG_BASE      + 0x0000001c)
+ #define BLSP_QUP1_ERROR_FLAGS_REG	(BLSP_QUP1_REG_BASE      + 0x0000001c)
++#define BLSP_QUP4_ERROR_FLAGS_REG	(BLSP_QUP4_REG_BASE      + 0x0000001c)
+ 
+ #define BLSP_QUP0_ERROR_FLAGS_EN_REG	(BLSP_QUP0_REG_BASE + 0x00000020)
+ #define BLSP_QUP1_ERROR_FLAGS_EN_REG	(BLSP_QUP1_REG_BASE + 0x00000020)
++#define BLSP_QUP4_ERROR_FLAGS_EN_REG	(BLSP_QUP4_REG_BASE + 0x00000020)
+ 
+ #define BLSP_QUP0_OPERATIONAL_MASK	(BLSP_QUP0_REG_BASE + 0x00000028)
+ #define BLSP_QUP1_OPERATIONAL_MASK	(BLSP_QUP1_REG_BASE + 0x00000028)
++#define BLSP_QUP4_OPERATIONAL_MASK	(BLSP_QUP4_REG_BASE + 0x00000028)
+ 
+ #define BLSP_QUP0_OPERATIONAL_REG	(BLSP_QUP0_REG_BASE + 0x00000018)
+ #define BLSP_QUP1_OPERATIONAL_REG	(BLSP_QUP1_REG_BASE + 0x00000018)
++#define BLSP_QUP4_OPERATIONAL_REG	(BLSP_QUP4_REG_BASE + 0x00000018)
+ 
+ #define BLSP_QUP0_IO_MODES_REG		(BLSP_QUP0_REG_BASE + 0x00000008)
+ #define BLSP_QUP1_IO_MODES_REG		(BLSP_QUP1_REG_BASE + 0x00000008)
++#define BLSP_QUP4_IO_MODES_REG		(BLSP_QUP4_REG_BASE + 0x00000008)
+ 
+ #define BLSP_QUP0_STATE_REG		(BLSP_QUP0_REG_BASE + 0x00000004)
+ #define BLSP_QUP1_STATE_REG		(BLSP_QUP1_REG_BASE + 0x00000004)
++#define BLSP_QUP4_STATE_REG		(BLSP_QUP4_REG_BASE + 0x00000004)
+ 
+ #define BLSP_QUP0_INPUT_FIFOc_REG(c) \
+ 		(BLSP_QUP0_REG_BASE + 0x00000218 + 4 * (c))
+ #define BLSP_QUP1_INPUT_FIFOc_REG(c) \
+ 		(BLSP_QUP1_REG_BASE + 0x00000218 + 4 * (c))
++#define BLSP_QUP4_INPUT_FIFOc_REG(c) \
++		(BLSP_QUP4_REG_BASE + 0x00000218 + 4 * (c))
+ 
+ #define BLSP_QUP0_OUTPUT_FIFOc_REG(c) \
+ 		(BLSP_QUP0_REG_BASE + 0x00000110 + 4 * (c))
+ #define BLSP_QUP1_OUTPUT_FIFOc_REG(c) \
+ 		(BLSP_QUP1_REG_BASE + 0x00000110 + 4 * (c))
++#define BLSP_QUP4_OUTPUT_FIFOc_REG(c) \
++		(BLSP_QUP4_REG_BASE + 0x00000110 + 4 * (c))
+ 
+ #define BLSP_QUP0_MX_INPUT_COUNT_REG	(BLSP_QUP0_REG_BASE + 0x00000200)
+ #define BLSP_QUP1_MX_INPUT_COUNT_REG	(BLSP_QUP1_REG_BASE + 0x00000200)
++#define BLSP_QUP4_MX_INPUT_COUNT_REG	(BLSP_QUP4_REG_BASE + 0x00000200)
+ 
+ #define BLSP_QUP0_MX_OUTPUT_COUNT_REG	(BLSP_QUP0_REG_BASE + 0x00000100)
+ #define BLSP_QUP1_MX_OUTPUT_COUNT_REG	(BLSP_QUP1_REG_BASE + 0x00000100)
++#define BLSP_QUP4_MX_OUTPUT_COUNT_REG	(BLSP_QUP4_REG_BASE + 0x00000100)
+ 
+ #define BLSP_QUP0_SW_RESET_REG		(BLSP_QUP0_REG_BASE + 0x0000000c)
+ #define BLSP_QUP1_SW_RESET_REG		(BLSP_QUP1_REG_BASE + 0x0000000c)
++#define BLSP_QUP4_SW_RESET_REG		(BLSP_QUP4_REG_BASE + 0x0000000c)
+ 
+ #define QUP_STATE_VALID_BIT			2
+ #define QUP_STATE_VALID				1
+@@ -137,6 +158,8 @@
+ #define OUTPUT_SERVICE_FLAG			(1 << 8)
+ #define INPUT_SERVICE_FLAG			(1 << 9)
+ #define QUP_OUTPUT_FIFO_FULL			(1 << 6)
++#define MAX_OUTPUT_DONE_FLAG		(1<<10)
++#define MAX_INPUT_DONE_FLAG		(1<<11)
+ #define SPI_INPUT_BLOCK_SIZE			4
+ #define SPI_OUTPUT_BLOCK_SIZE			4
+ #define MSM_QUP_MAX_FREQ			51200000
+@@ -152,6 +175,7 @@
+ #define SPI_MODE3				3
+ #define BLSP0_SPI				0
+ #define BLSP1_SPI				1
++#define BLSP4_SPI				4
+ #define BLSP5_SPI				5
+ 
+ struct blsp_spi {
+@@ -220,7 +244,30 @@ static const struct blsp_spi spi_reg[] = {
+ 		0,
+ 		BLSP_QUP0_OPERATIONAL_MASK,
+ 		BLSP0_SPI_DEASSERT_WAIT_REG,
+-	},{0},{0},{0},
++	},{0},{0},
++
++	/* BLSP4 registers for SPI interface */
++	{
++		BLSP4_SPI_CONFIG_REG,
++		BLSP4_SPI_IO_CONTROL_REG,
++		BLSP4_SPI_ERROR_FLAGS_REG,
++		BLSP4_SPI_ERROR_FLAGS_EN_REG,
++		BLSP_QUP4_CONFIG_REG,
++		BLSP_QUP4_ERROR_FLAGS_REG,
++		BLSP_QUP4_ERROR_FLAGS_EN_REG,
++		BLSP_QUP4_OPERATIONAL_REG,
++		BLSP_QUP4_IO_MODES_REG,
++		BLSP_QUP4_STATE_REG,
++		BLSP_QUP4_INPUT_FIFOc_REG(0),
++		BLSP_QUP4_OUTPUT_FIFOc_REG(0),
++		BLSP_QUP4_MX_INPUT_COUNT_REG,
++		BLSP_QUP4_MX_OUTPUT_COUNT_REG,
++		BLSP_QUP4_SW_RESET_REG,
++		0,
++		0,
++		BLSP_QUP4_OPERATIONAL_MASK,
++		BLSP4_SPI_DEASSERT_WAIT_REG,
++	},
+ 
+ 	/* BLSP5 registers for SPI interface */
+ 	{
+-- 
+QUALCOMM INDIA, on behalf of Qualcomm Innovation Center, Inc. is a member of Code Aurora Forum, hosted by The Linux Foundation
+
+From ba7e1cdfce1a15755c5c3edeef90f2f56b5adc9d Mon Sep 17 00:00:00 2001
+From: Patrick Georgi <pgeorgi@google.com>
+Date: Thu, 7 Feb 2019 21:01:53 +0100
+Subject: [PATCH 10/11] TEMP: NOT FOR REVIEW: board/mistral: enable cr50 driver
+
+BUG=b:123772899
+BRANCH=none
+TEST=depthcharge successfully communicates with cr50
+
+Change-Id: I09936b5f7cb997473a3ff071a333edd3bc5b656b
+Signed-off-by: Patrick Georgi <pgeorgi@google.com>
+---
+ board/mistral/defconfig   |  8 ++++++--
+ src/board/mistral/board.c | 15 ++++++++++++---
+ 2 files changed, 18 insertions(+), 5 deletions(-)
+
+diff --git a/board/mistral/defconfig b/board/mistral/defconfig
+index 668d554..c4de040 100644
+--- a/board/mistral/defconfig
++++ b/board/mistral/defconfig
+@@ -12,8 +12,11 @@ CONFIG_KERNEL_START=0xA8000000
+ CONFIG_KERNEL_SIZE=0x08000000
+ 
+ # Vboot
+-#CONFIG_TPM2_MODE is not set
+-CONFIG_MOCK_TPM=y
++CONFIG_TPM2_MODE=y
++#CONFIG_MOCK_TPM is not set
++CONFIG_DRIVER_TPM=y
++CONFIG_DRIVER_TPM_SPI=y
++CONFIG_DRIVER_TPM_CR50_REC=y
+ CONFIG_VIRTUAL_DEV_SWITCH=y
+ CONFIG_CROSSYSTEM_FDT=y
+ CONFIG_NV_STORAGE_FLASH=y
+@@ -26,6 +29,7 @@ CONFIG_KERNEL_FIT_FDT_ADDR=0xB0000000
+ #CONFIG_DRIVER_TPM_SPI is not set
+ CONFIG_DRIVER_FLASH_SPI=y
+ CONFIG_DRIVER_INPUT_USB=y
++CONFIG_DRIVER_BUS_SPI_QCS405=y
+ #eMMC/SD-card
+ CONFIG_DRIVER_STORAGE_MMC=y
+ CONFIG_DRIVER_SDHCI=y
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index bb271e2..255d9c1 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -26,6 +26,9 @@
+ #include "drivers/flash/spi.h"
+ #include "drivers/bus/spi/qcs405.h"
+ #include "drivers/storage/sdhci_msm.h"
++#include "drivers/tpm/cr50_rec_switch.h"
++#include "drivers/tpm/spi.h"
++#include "drivers/tpm/tpm.h"
+ 
+ #define SDC1_HC_BASE		0x07804000
+ #define SDC1_TLMM_CFG_ADDR	0x10C2000
+@@ -86,9 +89,15 @@ static int board_setup(void)
+ 
+ 	list_insert_after(&ipq_enet_fixup.list_node, &device_tree_fixups);
+ 
+-#ifdef SPI_FLASH_SIMULATE
+-       SpiFlash *flash = new_spi_flash(NULL);
+-       flash_set_ops(&flash->ops);
++#ifdef CONFIG_DRIVER_BUS_SPI_QCS405
++	SpiController *spi_flash = new_spi(BLSP5_SPI, 0);
++	SpiFlash *flash = new_spi_flash(&spi_flash->ops);
++	flash_set_ops(&flash->ops);
++
++	SpiController *spi_tpm = new_spi(4, 0);
++	SpiTpm *tpm = new_tpm_spi(&spi_tpm->ops, NULL);
++	tpm_set_ops(&tpm->ops);
++	flag_replace(FLAG_RECSW, &new_cr50_rec_switch(&tpm->ops)->ops);
+ #endif
+ 
+ 	/* eMMC support */
+-- 
+QUALCOMM INDIA, on behalf of Qualcomm Innovation Center, Inc. is a member of Code Aurora Forum, hosted by The Linux Foundation
+
+From 9ae586091d08c91b9c4ddf45899fc2e24266f30d Mon Sep 17 00:00:00 2001
+From: Sricharan R <sricharan@codeaurora.org>
+Date: Thu, 31 Jan 2019 16:48:41 +0530
+Subject: [PATCH 11/11] TEMP: NOT FOR REVIEW: depthcharge: Configure boot mode
+ gpio for emmc
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Change-Id: Iab846dc94e296ef3d8eb9b02dc387d92cb3ed079
+Signed-off-by: Veerabhadrarao Badiganti <vbadigan@codeaurora.org>
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/board/mistral/board.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index 255d9c1..3e912c4 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -30,6 +30,8 @@
+ #include "drivers/tpm/spi.h"
+ #include "drivers/tpm/tpm.h"
+ 
++#define TLMM_BOOT_SEL		0x010C1000
++#define EMMC_BOOT		0x8000000
+ #define SDC1_HC_BASE		0x07804000
+ #define SDC1_TLMM_CFG_ADDR	0x10C2000
+ #define SDC1_MAX_CLK		1000000000
+@@ -101,6 +103,9 @@ static int board_setup(void)
+ #endif
+ 
+ 	/* eMMC support */
++	/* DATA pins are muxed between NAND and EMMC, assign them to eMMC */
++	writel(EMMC_BOOT, (uint32_t *)TLMM_BOOT_SEL);
++
+ 	SdhciHost *emmc;
+ 	emmc = new_sdhci_msm_host((void*)SDC1_HC_BASE,
+ 				SDHCI_PLATFORM_EMMC_1V8_POWER |
+-- 
+QUALCOMM INDIA, on behalf of Qualcomm Innovation Center, Inc. is a member of Code Aurora Forum, hosted by The Linux Foundation
+
