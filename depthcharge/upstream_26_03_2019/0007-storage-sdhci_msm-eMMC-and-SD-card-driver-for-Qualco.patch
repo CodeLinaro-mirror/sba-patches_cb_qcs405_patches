@@ -1,0 +1,290 @@
+From 9ed9ab1fc8bbb7dc2815be9c5876c606b49ecd89 Mon Sep 17 00:00:00 2001
+From: Veerabhadrarao Badiganti <vbadigan@codeaurora.org>
+Date: Fri, 22 Feb 2019 10:50:29 +0530
+Subject: [PATCH 07/13] storage: sdhci_msm: eMMC and SD card driver for
+ Qualcomm chipsets
+
+Changes for supporting eMMC and SD card driver functionality with
+standard SDHC controller on Qualcomm chipsets.
+
+Change-Id: If161e9f56cbcf9140ec5b4c83b72f5040934f320
+Signed-off-by: Veerabhadrarao Badiganti <vbadigan@codeaurora.org>
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/drivers/storage/Kconfig      |   6 ++
+ src/drivers/storage/Makefile.inc |   1 +
+ src/drivers/storage/sdhci_msm.c  | 161 +++++++++++++++++++++++++++++++++++++++
+ src/drivers/storage/sdhci_msm.h  |  68 +++++++++++++++++
+ 4 files changed, 236 insertions(+)
+ create mode 100644 src/drivers/storage/sdhci_msm.c
+ create mode 100644 src/drivers/storage/sdhci_msm.h
+
+diff --git a/src/drivers/storage/Kconfig b/src/drivers/storage/Kconfig
+index 3fcb5cd26510..a95c62b3849d 100644
+--- a/src/drivers/storage/Kconfig
++++ b/src/drivers/storage/Kconfig
+@@ -95,4 +95,10 @@ config DRIVER_STORAGE_NVME
+ 	bool "NVMe driver"
+ 	default n
+ 
++config DRIVER_STORAGE_SDHCI_MSM
++	depends on DRIVER_STORAGE_MMC
++	depends on DRIVER_SDHCI
++	bool "MMC driver for Qcom MSM platforms"
++	default n
++
+ source src/drivers/storage/mtd/Kconfig
+diff --git a/src/drivers/storage/Makefile.inc b/src/drivers/storage/Makefile.inc
+index 9e186e8ebab2..817369e6fa2f 100644
+--- a/src/drivers/storage/Makefile.inc
++++ b/src/drivers/storage/Makefile.inc
+@@ -30,3 +30,4 @@ depthcharge-$(CONFIG_DRIVER_STORAGE_NVME) += nvme.c
+ subdirs-y += mtd
+ depthcharge-$(CONFIG_DRIVER_STORAGE_MMC_MTK) += mtk_mmc.c bouncebuf.c
+ depthcharge-$(CONFIG_DRIVER_STORAGE_MMC_MVMAP2315) += mvmap2315_mmc.c bouncebuf.c
++depthcharge-$(CONFIG_DRIVER_STORAGE_SDHCI_MSM) += sdhci_msm.c
+diff --git a/src/drivers/storage/sdhci_msm.c b/src/drivers/storage/sdhci_msm.c
+new file mode 100644
+index 000000000000..0a21ce2b012d
+--- /dev/null
++++ b/src/drivers/storage/sdhci_msm.c
+@@ -0,0 +1,161 @@
++/*
++ * Copyright (C) 2019, The Linux Foundation.  All rights reserved.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 and
++ * only version 2 as published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++#include <string.h>
++#include <stdlib.h>
++#include <assert.h>
++#include <endian.h>
++#include <libpayload.h>
++#include <stdint.h>
++
++#include "config.h"
++#include "drivers/storage/blockdev.h"
++#include "drivers/storage/mmc.h"
++#include "drivers/storage/sdhci.h"
++#include "drivers/storage/sdhci_msm.h"
++
++/*
++ * msm specific SDHC initaliatilization
++ */
++static int sdhci_msm_init(SdhciHost *host)
++{
++	u32 host_version = 0;
++	u16 MajorVer = 0;
++	u8  MinorVer = 0;
++	u32 host_caps = 0, config = 0, pwr_irq, pwr_ctl;
++
++	mmc_debug("Initializing SDHCI MSM host controller!\n")
++
++	/* Reset the vendor spec register to power on reset state. */
++	sdhci_writel(host, VENDOR_SPEC_FUN1_POR_VAL,
++			SDCC_HC_VENDOR_SPECIFIC_FUNC1);
++	sdhci_writel(host, VENDOR_SPEC_FUN3_POR_VAL,
++			SDCC_HC_VENDOR_SPECIFIC_FUNC3);
++
++	/* Read host controller version. */
++	host_version = sdhci_readl(host, SDCC_SDCC_VERSION);
++	MajorVer = (host_version & SDCC_VER_MAJOR_MASK) >> SDCC_VER_MAJOR_SHIFT;
++	MinorVer = host_version & SDCC_VER_MINOR_MASK;
++
++	/* Read host controller capabilities */
++	host_caps = sdhci_readl(host, SDHCI_CAPABILITIES);
++
++	/* Fix the base clock to max clock supported */
++	host_caps &= ~SDHCI_CLOCK_V3_BASE_MASK;
++	host_caps |= (host->clock_f_max/MMC_CLOCK_1MHZ) <<
++						SDHCI_CLOCK_BASE_SHIFT;
++
++	/*
++	 * Support for some capabilities is not advertised by newer controller
++	 * versions and must be explicitly enabled.
++	 */
++	if (MajorVer >= 1 && MinorVer != 0x11 && MinorVer != 0x12) {
++		/* SD Card */
++		if (host->removable) {
++			host_caps |= SDHCI_CAN_VDD_300;
++		} else { /* eMMC */
++			host_caps |= SDHCI_CAN_VDD_180 | SDHCI_CAN_DO_8BIT;
++		}
++	}
++
++	/*
++	 * Update internal capabiliteis register so that these updated values
++	 * will get reflecetd in SDHCI_CAPABILITEIS register.
++	 */
++	sdhci_writel(host, host_caps, SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES0);
++
++	/* Set the PAD_PWR_SWITCH_EN bit. And set it based on host capability */
++	config = sdhci_readl(host, SDCC_HC_VENDOR_SPECIFIC_FUNC1);
++	config |= HC_IO_PAD_PWR_SWITCH_EN;
++	if (host_caps & SDHCI_CAN_VDD_300)
++		config &= ~HC_IO_PAD_PWR_SWITCH;
++	else if (host_caps & SDHCI_CAN_VDD_180)
++		config |= HC_IO_PAD_PWR_SWITCH;
++	sdhci_writel(host, config, SDCC_HC_VENDOR_SPECIFIC_FUNC1);
++
++	/*
++	 * Set SD power off, otherwise reset will result in pwr irq.
++	 * And without setting bus off status, reset would fail.
++	 */
++	sdhci_writeb(host, 0x0, SDHCI_POWER_CONTROL);
++	udelay(10);
++
++	/*
++	 * Power on reset state may resulted power irq if previous status of
++	 * PWRCTL was either BUS_ON or IO_HIGH_V. Clear it and disable pwr irq.
++	 */
++	pwr_irq = sdhci_readl(host, SDCC_HC_VENDOR_SPECIFIC_PWRCTL_STATUS_REG);
++	sdhci_writel(host, pwr_irq, SDCC_HC_VENDOR_SPECIFIC_PWRCTL_CLEAR_REG);
++	pwr_ctl = sdhci_readl(host, SDCC_HC_VENDOR_SPECIFIC_PWRCTL_CTL_REG);
++	if (pwr_irq & (BUS_ON | BUS_OFF))
++		pwr_ctl |= BUS_ON_SUCCESS;
++	if (pwr_irq & (IO_HIGH_V | IO_LOW_V))
++		pwr_ctl |= IO_SIG_SWITCH_SUCCESS;
++	sdhci_writel(host, pwr_ctl, SDCC_HC_VENDOR_SPECIFIC_PWRCTL_CTL_REG);
++	sdhci_writel(host, PWR_IRQ_MASK,
++			SDCC_HC_VENDOR_SPECIFIC_PWRCTL_MASK_REG);
++
++	/* Select the default clock (free running MCLK) */
++	sdhci_writew(host,
++		((sdhci_readw(host, SDCC_HC_VENDOR_SPECIFIC_FUNC1) &
++		~SDC4_MCLK_SEL_MASK) | SDC4_MCLK_SEL_DFLT),
++		SDCC_HC_VENDOR_SPECIFIC_FUNC1);
++
++	/*
++	 * Disable HC_SELECT_IN to be able to use the UHS mode select
++	 * configuration from Host Control2 register for all other modes.
++	 *
++	 * Write 0 to HC_SELECT_IN and HC_SELECT_IN_EN field in
++	 * VENDOR_SPEC_FUNC.
++	 */
++	sdhci_writew(host,
++		(sdhci_readw(host, SDCC_HC_VENDOR_SPECIFIC_FUNC1) &
++		 ~HC_SELECT_IN_EN &
++		 ~HC_SELECT_IN_MASK), SDCC_HC_VENDOR_SPECIFIC_FUNC1);
++
++	return RET_SUCCESS;
++}
++
++
++/*
++ * This function will get invoked from board_setup()
++ */
++SdhciHost *new_sdhci_msm_host(void *ioaddr, int platform_info, int clock_max,
++				void *tlmmAddr, GpioOps *cd_gpio)
++{
++	SdhciHost *host;
++
++	mmc_debug("Max-Clock = %d, Platform-Info = 0x%08x\n",
++				clock_max, platform_info);
++
++	host = new_mem_sdhci_host(ioaddr, platform_info, MMC_CLOCK_400KHZ,
++				clock_max, clock_max/MMC_CLOCK_1MHZ);
++	if (!host) {
++		mmc_error("%s: Failed to allocate SdhciHost\n", __func__);
++		goto out;
++	}
++
++	host->attach = sdhci_msm_init;
++	host->cd_gpio = cd_gpio;
++
++	/* We don't need below quirk, so clear it */
++	host->quirks &= ~SDHCI_QUIRK_NO_SIMULT_VDD_AND_POWER;
++
++	/* Configure drive strenths of interface lines */
++	if (host->removable)
++		writel(SDC2_TLMM_CONFIG, tlmmAddr);
++	else
++		writel(SDC1_TLMM_CONFIG, tlmmAddr);
++out:
++	return host;
++}
+diff --git a/src/drivers/storage/sdhci_msm.h b/src/drivers/storage/sdhci_msm.h
+new file mode 100644
+index 000000000000..16b17a9b8340
+--- /dev/null
++++ b/src/drivers/storage/sdhci_msm.h
+@@ -0,0 +1,68 @@
++/*
++ * Copyright (C) 2019, The Linux Foundation.  All rights reserved.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 and
++ * only version 2 as published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++#ifndef __DRIVERS_STORAGE_SDHCI_MSM_H__
++#define __DRIVERS_STORAGE_SDHCI_MSM_H__
++
++#include "drivers/storage/sdhci.h"
++#include "drivers/gpio/gpio.h"
++
++/* Generic defines */
++#define RET_SUCCESS 0
++#define RET_FAILURE (-1)
++#define BIT(x)	(1 << (x))
++
++/* SDM specific defines */
++#define SDC1_TLMM_CONFIG	0x9FE4
++#define SDC2_TLMM_CONFIG	0x1FE4
++
++/* SDHC specific defines */
++#define SDCC_HC_VENDOR_SPECIFIC_FUNC1	0x20C
++#define VENDOR_SPEC_FUN1_POR_VAL	0xA0C
++#define SDC4_MCLK_SEL_MASK		(0x3 << 8)
++#define SDC4_MCLK_SEL_DFLT		(0x2 << 8)
++#define HC_IO_PAD_PWR_SWITCH_EN		BIT(15)
++#define HC_IO_PAD_PWR_SWITCH		BIT(16)
++#define HC_SELECT_IN_EN			BIT(18)
++#define HC_SELECT_IN_HS400		(6 << 19)
++#define HC_SELECT_IN_MASK		(7 << 19)
++#define SDCC_HC_VENDOR_SPECIFIC_FUNC3	0x250
++#define SDCC_HC_VENDOR_SPECIFIC_FUNC2	0x210
++#define VENDOR_SPEC_FUN3_POR_VAL	0x02226040
++#define SDCC_SDCC_VERSION		0x318
++#define SDCC_VER_MAJOR_MASK		0xF0000000
++#define SDCC_VER_MAJOR_SHIFT		28
++#define SDCC_VER_MINOR_MASK		0x000000FF
++#define SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES0		0x21C
++#define SDCC_HC_VENDOR_SPECIFIC_PWRCTL_STATUS_REG	0x240
++#define SDCC_HC_VENDOR_SPECIFIC_PWRCTL_MASK_REG		0x244
++#define SDCC_HC_VENDOR_SPECIFIC_PWRCTL_CLEAR_REG	0x248
++#define SDCC_HC_VENDOR_SPECIFIC_PWRCTL_CTL_REG		0x24C
++#define BUS_OFF				BIT(0)
++#define BUS_ON				BIT(1)
++#define IO_LOW_V			BIT(2)
++#define IO_HIGH_V			BIT(3)
++#define BUS_OFF_SUCCESS			BIT(0)
++#define BUS_ON_SUCCESS			BIT(1)
++#define IO_SIG_SWITCH_SUCCESS		BIT(2)
++#define IO_SIG_SWITCH_FAIL		BIT(3)
++#define PWR_IRQ_MASK			0x0
++
++#define MMC_CLOCK_400KHZ	(400000)
++#define MMC_CLOCK_1MHZ		(1000000)
++#define BASE_SDCLK		0x0
++
++SdhciHost *new_sdhci_msm_host(void *ioaddr, int platform_info,	int clock_max,
++				void *tlmmAddr, GpioOps *cd_gpio);
++
++#endif /* __DRIVERS_STORAGE_SDHCI_MSM_H__ */
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+
