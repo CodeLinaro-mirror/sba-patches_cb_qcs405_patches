@@ -1,0 +1,40 @@
+From 8c25c9c28198359e367cf710e5c447d49a4fca57 Mon Sep 17 00:00:00 2001
+From: Sricharan R <sricharan@codeaurora.org>
+Date: Tue, 20 Nov 2018 12:00:00 +0530
+Subject: [PATCH 09/24] TEMP: NOT FOR REVIEW: qcs405: Clear bss for bootblock
+
+Looks like bss is not zero cleared, resulting in
+unintialized section to have junk data values. So clear it up
+before jumping to 'C' code.
+
+Change-Id: I1b751ced2c948f45a7b365b695eb95869dfcdc29
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+---
+ src/arch/arm64/armv8/cpu.S | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/src/arch/arm64/armv8/cpu.S b/src/arch/arm64/armv8/cpu.S
+index 935f1fe7bdb1..038e7113b6e3 100644
+--- a/src/arch/arm64/armv8/cpu.S
++++ b/src/arch/arm64/armv8/cpu.S
+@@ -141,6 +141,15 @@ ENTRY(arm64_init_cpu)
+ 	dsb	sy
+ 	isb
+ 
++	/* Finally clear the bss here */
++	ldr	x1, =_bss
++	ldr	x2, =_ebss
++	mov	x0, #0
++2:
++	stp	x0, x0, [x1], #16
++	cmp	x1, x2
++	ble	2b
++
+ 	/* Initialize stack with sentinel value to later check overflow. */
+ 	ldr	x2, =0xdeadbeefdeadbeef
+ 	ldr	x0, =_stack
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

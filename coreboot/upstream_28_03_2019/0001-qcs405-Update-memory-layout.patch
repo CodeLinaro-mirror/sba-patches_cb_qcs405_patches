@@ -1,0 +1,32 @@
+From bb25c5173b7dbe4c505d18483dc32111c350528a Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Thu, 28 Mar 2019 19:11:41 +0530
+Subject: [PATCH 01/24] qcs405: Update memory layout
+
+Update the memory layout so that we get to use the
+unused space. This enables us to use default kernel
+size of 512 MB configuration in depthcharge.
+
+Change-Id: I419bfefadb610c3fdf2b8ed56965801be0dc4e90
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/soc/qualcomm/qcs405/include/soc/memlayout.ld | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/soc/qualcomm/qcs405/include/soc/memlayout.ld b/src/soc/qualcomm/qcs405/include/soc/memlayout.ld
+index 68642d67a222..685691951f02 100644
+--- a/src/soc/qualcomm/qcs405/include/soc/memlayout.ld
++++ b/src/soc/qualcomm/qcs405/include/soc/memlayout.ld
+@@ -45,6 +45,6 @@ SECTIONS
+ 	DRAM_START(0x80000000)
+ 	/* DDR Carveout for BL31 usage */
+ 	REGION(dram_reserved, 0x85000000, 0x5100000, 4096)
+-	POSTRAM_CBFS_CACHE(0x9F800000, 384K)
+-	RAMSTAGE(0x9F860000, 128K)
++	POSTRAM_CBFS_CACHE(0x8A100000, 384K)
++	RAMSTAGE(0x8A160000, 128K)
+ }
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

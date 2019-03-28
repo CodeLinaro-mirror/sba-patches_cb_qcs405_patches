@@ -1,0 +1,22 @@
+From 1314aaf00bfee354a559b36f4c047c38fc5ff411 Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Thu, 28 Mar 2019 20:04:25 +0530
+Subject: [PATCH 24/24] TEMP VBOOT COMMIT
+
+Change-Id: I0d646889d07db919b7ed69434206edcf4aa836a9
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ 3rdparty/vboot | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/3rdparty/vboot b/3rdparty/vboot
+index 304aa429c1a0..3d8d93b1e268 160000
+--- a/3rdparty/vboot
++++ b/3rdparty/vboot
+@@ -1 +1 @@
+-Subproject commit 304aa429c1a04cda3ab2ce37b9e31af84405bfca
++Subproject commit 3d8d93b1e2688b703b55cf471a737e44baf3f144
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+
