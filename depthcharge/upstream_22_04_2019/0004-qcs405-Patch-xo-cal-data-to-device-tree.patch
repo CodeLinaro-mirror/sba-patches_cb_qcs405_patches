@@ -1,0 +1,121 @@
+From b016d4688e2860c3e33a683bf59b6e570d742a8b Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Fri, 22 Feb 2019 12:42:02 +0530
+Subject: [PATCH 04/17] qcs405: Patch xo-cal-data to device tree
+
+This patch adds the xo-cal-data read from VPD to
+the device tree entry.
+
+Change-Id: Ib2bf174d827f4121cd79f1a0f3e14d8d047498c1
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/base/device_tree.h             |  5 +++++
+ src/base/dt_set_wifi_calibration.c | 46 +++++++++++++++++++++++++++++++-------
+ src/board/mistral/board.c          |  6 +++++
+ 3 files changed, 49 insertions(+), 8 deletions(-)
+
+diff --git a/src/base/device_tree.h b/src/base/device_tree.h
+index 0e114718fe15..be2a8fd4e6ea 100644
+--- a/src/base/device_tree.h
++++ b/src/base/device_tree.h
+@@ -235,6 +235,11 @@ int dt_set_wifi_calibration(DeviceTree *tree, const DtPathMap *maps);
+ int dt_set_wifi_country_code(DeviceTree *tree, const DtPathMap *maps);
+ 
+ /*
++ * Retrieve Xo-cal-data from VPD and add it to the device tree.
++ */
++int dt_set_xo_cal_data(DeviceTree *tree, const DtPathMap *maps);
++
++/*
+  * Init/retrieve the /reserved-memory/ node.
+  */
+ DeviceTreeNode *dt_init_reserved_memory_node(DeviceTree *tree);
+diff --git a/src/base/dt_set_wifi_calibration.c b/src/base/dt_set_wifi_calibration.c
+index 1baa9d30d8a8..cfcdaa81de24 100644
+--- a/src/base/dt_set_wifi_calibration.c
++++ b/src/base/dt_set_wifi_calibration.c
+@@ -125,15 +125,16 @@ int dt_set_wifi_country_code(DeviceTree *tree, const DtPathMap *maps)
+ 	const char regioncode_key[] = "region";
+ 	char country_code[8], *cc;
+ 
+-        if (!vpd_gets(regioncode_key, country_code, sizeof(country_code))) {
+-                printf("No region code found in VPD\n");
+-                return rv;
+-        }
++	if (!vpd_gets(regioncode_key, country_code, sizeof(country_code))) {
++		printf("No region code found in VPD\n");
++		return rv;
++	}
+ 
+-        /* Add only the two letter Alpha-2 country code, remove the variant
+-         * in region code */
+-        country_code[2] = 0;
+-        cc = strdup(country_code);
++	/* Add only the two letter Alpha-2 country code, remove the variant
++	 * in region code.
++	 */
++	country_code[2] = 0;
++	cc = strdup(country_code);
+ 
+ 	for (; map && map->dt_path; map++) {
+ 		dt_node = dt_find_node_by_path(tree, map->dt_path, NULL,
+@@ -147,3 +148,32 @@ int dt_set_wifi_country_code(DeviceTree *tree, const DtPathMap *maps)
+ 
+ 	return rv;
+ }
++
++int dt_set_xo_cal_data(DeviceTree *tree, const DtPathMap *maps)
++{
++	int key_val, rv = 0;
++	DeviceTreeNode *dt_node;
++	const DtPathMap *map = maps;
++	const char key[] = "xo_cal_data";
++	char key_value[12];
++
++	if (!vpd_gets(key, key_value, sizeof(key_value))) {
++		printf("No %s found in VPD\n",key);
++		return rv;
++	}
++
++	/* Convert the returned string to integer */
++	key_val = strtol(key_value, NULL, 10);
++
++	for (; map && map->dt_path; map++) {
++		dt_node = dt_find_node_by_path(tree, map->dt_path, NULL,
++				NULL, map->force_create);
++		if (!dt_node) {
++			rv |= 1;
++			continue;
++		}
++		dt_add_u32_prop(dt_node, (char *)map->key, key_val);
++	}
++
++	return rv;
++}
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index ee96cbf42e3c..f5c2454d8383 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -46,12 +46,18 @@ static const DtPathMap cc_maps[] = {
+ 	{}
+ };
+ 
++static const DtPathMap xo_cal_map[] = {
++	{1, "/soc@0/wifi@a000000", "xo-cal-data" },
++	{}
++};
++
+ static int fix_device_tree(DeviceTreeFixup *fixup, DeviceTree *tree)
+ {
+ 	int rv = 0;
+ 
+ 	rv = dt_set_wifi_calibration(tree, calibration_maps);
+ 	rv |= dt_set_wifi_country_code(tree, cc_maps);
++	rv |= dt_set_xo_cal_data(tree, xo_cal_map);
+ 
+ 	return rv;
+ }
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

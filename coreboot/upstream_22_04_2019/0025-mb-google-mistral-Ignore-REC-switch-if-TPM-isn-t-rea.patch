@@ -1,0 +1,40 @@
+From 95275c283268f90e1ea01d434a2599ada57800f1 Mon Sep 17 00:00:00 2001
+From: santhosh hassan <sahassan@google.com>
+Date: Wed, 10 Apr 2019 20:38:18 +0200
+Subject: [PATCH 25/26] mb/google/mistral: Ignore REC switch if TPM isn't ready
+
+The recovery button's state is cached in the TPM, but on first boot Cr50
+isn't ready yet for this task, which leads to a reboot further down the
+road (to get TPM up).
+
+To not confuse matters further, only act on the recovery button if the
+TPM is in fact able to cache the state.
+
+BUG=b:129878075
+BRANCH=none
+TEST=recovery button is only read on second boot
+
+Change-Id: I1ad2c148be4cbdbb2afa05c46c483d89855e1959
+Signed-off-by: Patrick Georgi <pgeorgi@google.com>
+---
+ src/mainboard/google/mistral/chromeos.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/src/mainboard/google/mistral/chromeos.c b/src/mainboard/google/mistral/chromeos.c
+index 9b69a4f10bf7..e0306b166bba 100644
+--- a/src/mainboard/google/mistral/chromeos.c
++++ b/src/mainboard/google/mistral/chromeos.c
+@@ -72,6 +72,9 @@ static enum switch_state get_rec_sw_state(void)
+ 	gpio_t rec_sw;
+ 	static enum switch_state saved_state = not_probed;
+ 
++	if (is_tpm_detected() == 0)
++		return saved_state;
++
+ 	if (saved_state != not_probed)
+ 		return saved_state;
+ 
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+
