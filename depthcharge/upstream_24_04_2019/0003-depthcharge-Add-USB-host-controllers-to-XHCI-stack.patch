@@ -1,0 +1,53 @@
+From ed4121fe10efb08ff5af0b01332d7028aee83730 Mon Sep 17 00:00:00 2001
+From: Vijayavardhan Vennapusa <vvreddy@codeaurora.org>
+Date: Tue, 16 Oct 2018 19:05:13 +0530
+Subject: [PATCH 03/17] depthcharge: Add USB host controllers to XHCI stack
+
+Add required USB host controllers to XHCI stack for USB disk
+enumeration to work.
+
+Change-Id: I0ad2e2fa10c1ab5ee246336fe5b99e6bdbe9459b
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+Signed-off-by: Vijayavardhan Vennapusa <vvreddy@codeaurora.org>
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/board/mistral/board.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index e08f624cdf18..ee96cbf42e3c 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -15,12 +15,15 @@
+ 
+ #include <assert.h>
+ #include <libpayload.h>
++#include <stdio.h>
++#include <stdint.h>
+ 
+ #include "base/init_funcs.h"
+ #include "config.h"
+ #include "drivers/gpio/gpio.h"
+ #include "vboot/util/flag.h"
+ #include "boot/fit.h"
++#include "drivers/bus/usb/usb.h"
+ 
+ static const VpdDeviceTreeMap vpd_dt_map[] = {
+ 	{ "cherokee_mac", "/soc@0/wifi@a000000/local-mac-address" },
+@@ -63,7 +66,10 @@ static int board_setup(void)
+ 	flag_replace(FLAG_LIDSW, new_gpio_high());
+ 	flag_replace(FLAG_PWRSW, new_gpio_low());
+ 
+-	fit_add_compat("qcom,qcs405-mtp");
++	UsbHostController *usb_host2 = new_usb_hc(XHCI, 0x78C0000);
++
++	list_insert_after(&usb_host2->list_node, &usb_host_controllers);
++	fit_add_compat("qcom,qcs404-evb");
+ 
+ 	dt_register_vpd_mac_fixup(vpd_dt_map);
+ 
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

@@ -1,0 +1,136 @@
+From 116513756d4291a6f8109990e71cfdf9fce68ab5 Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Sun, 16 Sep 2018 18:13:49 +0530
+Subject: [PATCH 01/17] qcs405: Add new board Mistral
+
+BRANCH=none
+BUG=none
+TEST=build
+
+Change-Id: Ia89f1c026a570281946fe4d333f0230a6d3804fa
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ board/mistral/defconfig        | 28 ++++++++++++++++++++++++++++
+ src/board/Kconfig              |  3 +++
+ src/board/mistral/Makefile.inc | 14 ++++++++++++++
+ src/board/mistral/board.c      | 36 ++++++++++++++++++++++++++++++++++++
+ 4 files changed, 81 insertions(+)
+ create mode 100644 board/mistral/defconfig
+ create mode 100644 src/board/mistral/Makefile.inc
+ create mode 100644 src/board/mistral/board.c
+
+diff --git a/board/mistral/defconfig b/board/mistral/defconfig
+new file mode 100644
+index 000000000000..471ece7db25c
+--- /dev/null
++++ b/board/mistral/defconfig
+@@ -0,0 +1,28 @@
++# Arch
++CONFIG_ARCH_ARM=y
++CONFIG_ARCH_ARM_V8=y
++
++# Board
++CONFIG_BOARD="mistral"
++
++# Image
++CONFIG_BASE_ADDRESS=0xB1000000
++CONFIG_HEAP_SIZE=0x01000000
++CONFIG_KERNEL_START=0x8B000000
++
++# Vboot
++#CONFIG_TPM2_MODE is not set
++CONFIG_MOCK_TPM=y
++CONFIG_CROSSYSTEM_FDT=y
++CONFIG_NV_STORAGE_FLASH=y
++
++# Kernel format
++CONFIG_KERNEL_FIT=y
++CONFIG_KERNEL_FIT_FDT_ADDR=0xB0000000
++
++# Drivers
++#CONFIG_DRIVER_TPM_SPI is not set
++CONFIG_DRIVER_FLASH_SPI=y
++CONFIG_DRIVER_INPUT_USB=y
++
++# VIDEO
+diff --git a/src/board/Kconfig b/src/board/Kconfig
+index b9e6b6595e51..45c38820a670 100644
+--- a/src/board/Kconfig
++++ b/src/board/Kconfig
+@@ -31,6 +31,9 @@ endif
+ if BOARD_DIR = "cheza"
+ source src/board/cheza/Kconfig
+ endif
++if BOARD_DIR = "mistral"
++source src/board/mistral/Kconfig
++endif
+ if BOARD_DIR = "cyan"
+ source src/board/cyan/Kconfig
+ endif
+diff --git a/src/board/mistral/Makefile.inc b/src/board/mistral/Makefile.inc
+new file mode 100644
+index 000000000000..1099ddacbde5
+--- /dev/null
++++ b/src/board/mistral/Makefile.inc
+@@ -0,0 +1,14 @@
++##
++## Copyright (C) 2018, The Linux Foundation.  All rights reserved.
++##
++## This program is free software; you can redistribute it and/or modify
++## it under the terms of the GNU General Public License version 2 and
++## only version 2 as published by the Free Software Foundation.
++##
++## This program is distributed in the hope that it will be useful,
++## but WITHOUT ANY WARRANTY; without even the implied warranty of
++## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++## GNU General Public License for more details.
++##
++
++depthcharge-y += board.c
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+new file mode 100644
+index 000000000000..646d52758ec2
+--- /dev/null
++++ b/src/board/mistral/board.c
+@@ -0,0 +1,36 @@
++/*
++ * This file is part of the coreboot project.
++ *
++ * Copyright (C) 2018, The Linux Foundation.  All rights reserved.
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 and
++ * only version 2 as published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ */
++
++#include <assert.h>
++#include <libpayload.h>
++
++#include "base/init_funcs.h"
++#include "config.h"
++#include "drivers/gpio/gpio.h"
++#include "vboot/util/flag.h"
++#include "boot/fit.h"
++
++static int board_setup(void)
++{
++	/* stub out required GPIOs for vboot */
++	flag_replace(FLAG_LIDSW, new_gpio_high());
++	flag_replace(FLAG_PWRSW, new_gpio_low());
++
++	fit_add_compat("qcom,qcs405-mtp");
++
++	return 0;
++}
++
++INIT_FUNC(board_setup);
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+
