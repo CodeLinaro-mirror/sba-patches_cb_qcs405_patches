@@ -1,0 +1,76 @@
+From 03ea21e90356866d2edf5f5d09548ffc3f21bd5c Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Fri, 30 Nov 2018 19:07:47 +0530
+Subject: [PATCH 17/29] TEMP: NOT FOR REVIEW qcs405: Enable bl31
+
+Keeping it seperate to include bl31.elf till
+we can build bl31 from repo
+
+Change-Id: Icca865369358e54a042b2dce02072c05761194b2
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+---
+ src/arch/arm64/Makefile.inc          |  4 ++++
+ src/soc/qualcomm/qcs405/Makefile.inc | 11 +++++++++++
+ src/soc/qualcomm/qcs405/soc.c        |  2 +-
+ 3 files changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/src/arch/arm64/Makefile.inc b/src/arch/arm64/Makefile.inc
+index 6bb719680511..bf2f01b6470d 100644
+--- a/src/arch/arm64/Makefile.inc
++++ b/src/arch/arm64/Makefile.inc
+@@ -157,6 +157,8 @@ $(objcbfs)/ramstage.debug: $$(ramstage-objs)
+ 
+ ifeq ($(CONFIG_ARM64_USE_ARM_TRUSTED_FIRMWARE),y)
+ 
++ifneq ($(CONFIG_SOC_QUALCOMM_QCS405),y)
++
+ ifeq ($(CONFIG_ARM64_BL31_EXTERNAL_FILE),"")
+ 
+ BL31_SOURCE := $(top)/3rdparty/arm-trusted-firmware
+@@ -235,6 +237,8 @@ check-ramstage-overlap-files += $(SECURE_OS_FILE_CBFS)
+ 
+ endif # CONFIG_ARM64_USE_SECURE_OS
+ 
++endif # CONFIG_SOC_QUALCOMM_QCS405
++
+ endif # CONFIG_ARM64_USE_ARM_TRUSTED_FIRMWARE
+ 
+ endif # CONFIG_ARCH_RAMSTAGE_ARM64
+diff --git a/src/soc/qualcomm/qcs405/Makefile.inc b/src/soc/qualcomm/qcs405/Makefile.inc
+index afb825e8eeea..26895fb56549 100644
+--- a/src/soc/qualcomm/qcs405/Makefile.inc
++++ b/src/soc/qualcomm/qcs405/Makefile.inc
+@@ -118,4 +118,15 @@ $(objcbfs)/bootblock.bin: $(objcbfs)/bootblock.raw.bin
+ 	@printf "Generating: $(subst $(obj)/,,$(@))\n"
+ 	cp $(objcbfs)/bootblock.raw.bin $(objcbfs)/bootblock.bin
+ endif
++################################################################################
++BL31_FILE := $(QCS405_BLOB)/bl31.elf
++bl31_file := $(shell ls $(BL31_FILE))
++ifneq (,$(findstring $(BL31_FILE),$(bl31_file)))
++       BL31_CBFS := $(CONFIG_CBFS_PREFIX)/bl31
++       $(BL31_CBFS)-file := $(BL31_FILE)
++       $(BL31_CBFS)-type := payload
++       $(BL31_CBFS)-compression := none
++       cbfs-files-y += $(BL31_CBFS)
++endif
++################################################################################
+ endif
+diff --git a/src/soc/qualcomm/qcs405/soc.c b/src/soc/qualcomm/qcs405/soc.c
+index ea52eb821a4a..e22a3d89aa04 100644
+--- a/src/soc/qualcomm/qcs405/soc.c
++++ b/src/soc/qualcomm/qcs405/soc.c
+@@ -23,7 +23,7 @@
+ 
+ void bootmem_platform_add_ranges(void)
+ {
+-	bootmem_add_range((uintptr_t)_dram_reserved, _dram_reserved_size, BM_MEM_BL31);
++	bootmem_add_range((uintptr_t)_dram_reserved, REGION_SIZE(dram_reserved), BM_MEM_BL31);
+ }
+ 
+ static void soc_read_resources(struct device *dev)
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

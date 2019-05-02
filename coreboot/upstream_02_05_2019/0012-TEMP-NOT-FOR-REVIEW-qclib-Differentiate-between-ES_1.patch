@@ -1,0 +1,68 @@
+From d3f6d9d0a600fa8f75556c60f9d25293f71dfa86 Mon Sep 17 00:00:00 2001
+From: Sricharan R <sricharan@codeaurora.org>
+Date: Mon, 14 Jan 2019 12:44:38 +0530
+Subject: [PATCH 12/29] TEMP: NOT FOR REVIEW: qclib: Differentiate between
+ ES_1.0 and ES1.1 silicon
+
+The PBL data ptr gets passed at a different location for 1.0 vs 1.1.
+So let us read the revision from TCSR and pass the right value.
+
+Change-Id: Id23493c8cfc64f62964a453cd32a0ddc4bff9e84
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/soc/qualcomm/qcs405/qclib_execute.c | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/src/soc/qualcomm/qcs405/qclib_execute.c b/src/soc/qualcomm/qcs405/qclib_execute.c
+index afcd260ed334..259c9a9cc97b 100644
+--- a/src/soc/qualcomm/qcs405/qclib_execute.c
++++ b/src/soc/qualcomm/qcs405/qclib_execute.c
+@@ -14,6 +14,7 @@
+  */
+ 
+ #include <string.h>
++#include <device/mmio.h>
+ #include <arch/cache.h>
+ #include <arch/mmu.h>
+ #include <cbfs.h>
+@@ -28,7 +29,12 @@
+ #define DCB_NAME  "/dcb"
+ #define QCLIB_NAME "/qclib"
+ 
+-#define PBL_DATA_PTR 0x8c101a0
++#define TCSR_SOC_HW_VERSION 0x0194D000
++#define ES_1_0 0x20140100
++#define ES_1_1 0x20140101
++
++#define PBL_DATA_PTR_ES_1_0 0x8c101a0
++#define PBL_DATA_PTR_ES_1_1 0x8c111a0
+ 
+ void qclib_load_and_run(void)
+ {
+@@ -36,6 +42,7 @@ void qclib_load_and_run(void)
+ 	void *arg;
+ 	int ret_code;
+ 	struct mmu_context pre_qclib_mmu_context;
++	void *pbl_data_ptr;
+ 
+ 	struct prog qclib =
+ 		PROG_INIT(PROG_REFCODE, CONFIG_CBFS_PREFIX QCLIB_NAME);
+@@ -57,7 +64,12 @@ void qclib_load_and_run(void)
+ 	if (cbfs_prog_stage_load(&qclib))
+ 		goto fail;
+ 
+-	prog_set_entry(&qclib, qclib.entry, (void *)PBL_DATA_PTR);
++	if (read32((void *)TCSR_SOC_HW_VERSION) == ES_1_1)
++		pbl_data_ptr = (void *) PBL_DATA_PTR_ES_1_1;
++	else
++		pbl_data_ptr = (void *) PBL_DATA_PTR_ES_1_0;
++
++	prog_set_entry(&qclib, qclib.entry, (void *)pbl_data_ptr);
+ 
+ 	printk(BIOS_DEBUG, "\n\n\nQCLib is about to Initialize PMIC and DDR\n");
+ 	printk(BIOS_DEBUG, "Jumping to QCLib code at %p(%p)\n",
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

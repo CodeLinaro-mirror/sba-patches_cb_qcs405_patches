@@ -1,0 +1,104 @@
+From 8b37fb76e5da140e3e7e24c765eeca2a86b103b0 Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Fri, 8 Mar 2019 15:14:24 +0530
+Subject: [PATCH 15/19] TEMP: NOT FOR REVIEW: qcom: Add support to runtime DT
+ selection
+
+This patch adds supports to select the device tree
+based on board id.
+
+Change-Id: If02dda0e95586f8383c728f8393516ed94919093
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/board/mistral/board.c | 22 ++++++++++++++++++++++
+ src/board/mistral/board.h | 30 ++++++++++++++++++++++++++++++
+ 2 files changed, 52 insertions(+)
+ create mode 100644 src/board/mistral/board.h
+
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index c4430090714c..056987023829 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -27,6 +27,7 @@
+ #include "drivers/bus/usb/usb.h"
+ #include "drivers/power/psci.h"
+ #include "drivers/storage/sdhci_msm.h"
++#include "board.h"
+ 
+ #define TLMM_BOOT_SEL		0x010C1000
+ #define EMMC_BOOT		0x8000000
+@@ -61,6 +62,22 @@ static const DtPathMap xo_cal_map[] = {
+ 	{}
+ };
+ 
++static void runtime_dt_select(void)
++{
++	printf("\nBOARD ID: %d\n", lib_sysinfo.board_id);
++	switch(lib_sysinfo.board_id) {
++		case BOARD_ID_MISTRAL_EVB:
++			fit_add_compat("qcom,qcs404-evb");
++			fit_add_compat("google,mistral");
++			break;
++		case BOARD_ID_MISTRAL_PROTO:
++		default:
++			fit_add_compat("google,mistral");
++			fit_add_compat("qcom,qcs404-evb");
++			break;
++	}
++}
++
+ static int fix_device_tree(DeviceTreeFixup *fixup, DeviceTree *tree)
+ {
+ 	int rv = 0;
+@@ -90,6 +107,11 @@ static int board_setup(void)
+ 	list_insert_after(&usb_host2->list_node, &usb_host_controllers);
+ 	fit_add_compat("qcom,qcs404-evb");
+ 
++	/* Add device-tree compatible string
++	 * based on Board-id.
++	 */
++	runtime_dt_select();
++
+ 	dt_register_vpd_mac_fixup(vpd_dt_map);
+ 
+ 	list_insert_after(&ipq_enet_fixup.list_node, &device_tree_fixups);
+diff --git a/src/board/mistral/board.h b/src/board/mistral/board.h
+new file mode 100644
+index 000000000000..6b4a5faa54ac
+--- /dev/null
++++ b/src/board/mistral/board.h
+@@ -0,0 +1,30 @@
++/*
++ * Copyright 2014 Google Inc.
++ *
++ * See file CREDITS for list of people who contributed to this
++ * project.
++ *
++ * This program is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as
++ * published by the Free Software Foundation; either version 2 of
++ * the License, or (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but without any warranty; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program; if not, write to the Free Software
++ * Foundation, Inc., 59 Temple Place, Suite 330, Boston,
++ * MA 02111-1307 USA
++ */
++#ifndef __BOARD_MISTRAL_BOARD_H__
++#define __BOARD_MISTRAL_BOARD_H__
++
++enum mistral_board_id {
++	BOARD_ID_MISTRAL_PROTO = 0,
++	BOARD_ID_MISTRAL_EVB = 25,
++};
++
++#endif
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+
