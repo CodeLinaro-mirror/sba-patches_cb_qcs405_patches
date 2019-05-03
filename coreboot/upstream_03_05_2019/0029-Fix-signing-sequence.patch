@@ -1,0 +1,34 @@
+From 185b72d83297e2a58fb8dad6b11dc6e1863ce52a Mon Sep 17 00:00:00 2001
+From: Sricharan R <sricharan@codeaurora.org>
+Date: Fri, 22 Mar 2019 13:20:55 +0530
+Subject: [PATCH 29/29] Fix signing sequence
+
+Change-Id: I11cd7581ab62aae71e151554f13a04acfad26f0e
+Signed-off-by: Sricharan R <sricharan@codeaurora.org>
+---
+ src/soc/qualcomm/qcs405/Makefile.inc | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/src/soc/qualcomm/qcs405/Makefile.inc b/src/soc/qualcomm/qcs405/Makefile.inc
+index 896a49d422e4..a34bc223e797 100644
+--- a/src/soc/qualcomm/qcs405/Makefile.inc
++++ b/src/soc/qualcomm/qcs405/Makefile.inc
+@@ -108,11 +108,11 @@ ifeq ($(CONFIG_QC_FLASH_SIMULATE_SDCARD),y)
+ 	python util/qualcomm/qgpt.py -s 512 $(objcbfs)/merged_bb_qcsec.mbn \
+ 		$(objcbfs)/bootblock.bin
+ else
+-	@printf "\nqgpt.py 4K sector size\n"
+-	python sectools/sectools.py secimage -p qcs405 -i ./build/cbfs/fallback/merged_bb_qcsec_nohash.elf -dvt -g xbl -o bb_qcsec
++	@printf "\nqgpt.py 4K sector size\in"
++	python sectools/sectools.py secimage -p qcs405 -i $(objcbfs)/merged_bb_qcsec_nohash.elf -dvt -g xbl -o bb_qcsec
+ 	cp bb_qcsec/qcs405/xbl/merged_bb_qcsec_nohash.elf xbl.elf
+ 	python util/qualcomm/qgpt.py -s 512 xbl.elf xbl_with_gpt.bin
+-	python util/qualcomm/qgpt.py bb_qcsec/qcs405/xbl/merged_bb_qcsec_nohash.elf build/cbfs/fallback/bootblock.bin
++	python util/qualcomm/qgpt.py bb_qcsec/qcs405/xbl/merged_bb_qcsec_nohash.elf $(objcbfs)/bootblock.bin
+ endif
+ 
+ else
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

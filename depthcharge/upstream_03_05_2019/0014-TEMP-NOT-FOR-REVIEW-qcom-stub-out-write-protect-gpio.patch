@@ -1,0 +1,26 @@
+From 4a0cbb135d870fa3e3e92c9407d560c37dfc538d Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Thu, 2 May 2019 21:20:16 +0530
+Subject: [PATCH 14/19] TEMP: NOT FOR REVIEW: qcom: stub out write protect gpio
+
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/board/mistral/board.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index e9d019d24515..c4430090714c 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -81,6 +81,7 @@ static int board_setup(void)
+ 	/* stub out required GPIOs for vboot */
+ 	flag_replace(FLAG_LIDSW, new_gpio_high());
+ 	flag_replace(FLAG_PWRSW, new_gpio_low());
++	flag_replace(FLAG_WPSW, new_gpio_high());
+ 
+ 	power_set_ops(&psci_power_ops);
+ 
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

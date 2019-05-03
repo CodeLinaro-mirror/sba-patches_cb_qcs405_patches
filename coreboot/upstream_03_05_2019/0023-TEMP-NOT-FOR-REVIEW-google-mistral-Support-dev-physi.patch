@@ -1,0 +1,49 @@
+From 8b39d1c42bd503b39b588d1b7ace59d634773711 Mon Sep 17 00:00:00 2001
+From: santhosh hassan <sahassan@google.com>
+Date: Sat, 9 Mar 2019 00:43:20 -0800
+Subject: [PATCH 23/29] TEMP: NOT FOR REVIEW: google/mistral: Support dev
+ physical button
+
+Change-Id: Id0093dec38720bb54c7b0f35db42bd851ab875ba
+Signed-off-by: Santhosh Hassan <sahassan@google.com>
+---
+ src/mainboard/google/mistral/board.h    | 2 +-
+ src/mainboard/google/mistral/chromeos.c | 3 +++
+ 2 files changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/mainboard/google/mistral/board.h b/src/mainboard/google/mistral/board.h
+index 2e23ce317832..51e4bf29a78e 100644
+--- a/src/mainboard/google/mistral/board.h
++++ b/src/mainboard/google/mistral/board.h
+@@ -19,7 +19,7 @@
+ #include <gpio.h>
+ #include <soc/gpio.h>
+ 
+-
++#define GPIO_DEV_STATE	GPIO(45)
+ #define GPIO_H1_AP_INT	GPIO(53)
+ #define GPIO_WP_STATE	GPIO(54)
+ #define GPIO_REC_STATE	GPIO(77)
+diff --git a/src/mainboard/google/mistral/chromeos.c b/src/mainboard/google/mistral/chromeos.c
+index 838691bf884c..9b69a4f10bf7 100644
+--- a/src/mainboard/google/mistral/chromeos.c
++++ b/src/mainboard/google/mistral/chromeos.c
+@@ -24,11 +24,14 @@ void setup_chromeos_gpios(void)
+ {
+ 	gpio_input(GPIO_WP_STATE);
+ 	gpio_input(GPIO_REC_STATE);
++	gpio_input(GPIO_DEV_STATE);
+ }
+ 
+ void fill_lb_gpios(struct lb_gpios *gpios)
+ {
+ 	struct lb_gpio chromeos_gpios[] = {
++		{GPIO_DEV_STATE.addr, ACTIVE_HIGH,
++			gpio_get(GPIO_DEV_STATE), "developer"},
+ 		{GPIO_REC_STATE.addr, ACTIVE_LOW,
+ 			gpio_get(GPIO_REC_STATE), "recovery"},
+ 		{GPIO_WP_STATE.addr, ACTIVE_LOW,
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+
