@@ -1,0 +1,32 @@
+From 2b2fbf144360c39f4b41dd5f741e0c0cfec7e732 Mon Sep 17 00:00:00 2001
+From: santhosh hassan <sahassan@google.com>
+Date: Wed, 30 Jan 2019 23:13:25 -0800
+Subject: [PATCH 12/15] TEMP: NOT FOR REVIEW: google/mistral: Enable Mistral
+ DTB loading.
+
+BRANCH=none
+BUG=b:122082450
+TEST=Check if kernel loads qcs405 mistral dtb.
+
+Change-Id: I70bac5fe078e933a285d411f6fe60101f0101c0b
+Signed-off-by: Santhosh Hassan <sahassan@google.com>
+---
+ src/board/mistral/board.c | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/src/board/mistral/board.c b/src/board/mistral/board.c
+index 08a397b40b76..2be611e42212 100644
+--- a/src/board/mistral/board.c
++++ b/src/board/mistral/board.c
+@@ -104,7 +104,6 @@ static int board_setup(void)
+ 	UsbHostController *usb_host2 = new_usb_hc(XHCI, 0x78C0000);
+ 
+ 	list_insert_after(&usb_host2->list_node, &usb_host_controllers);
+-	fit_add_compat("qcom,qcs404-evb");
+ 
+ 	/* Add device-tree compatible string
+ 	 * based on Board-id.
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+
