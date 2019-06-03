@@ -1,0 +1,79 @@
+From 568cf08012d39632f10ce77644dd4edae3dd1a2b Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Fri, 8 Mar 2019 17:53:03 +0530
+Subject: [PATCH 26/32] tpm: Add API to query TPM presence
+
+Change-Id: Ifa7b17085364bb631f43a133839773033721062d
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/drivers/spi/tpm/tpm.c | 18 +++++++++++++++++-
+ src/security/tpm/tis.h    | 11 +++++++++++
+ 2 files changed, 28 insertions(+), 1 deletion(-)
+
+diff --git a/src/drivers/spi/tpm/tpm.c b/src/drivers/spi/tpm/tpm.c
+index aad7610313b5..fa48023bd0db 100644
+--- a/src/drivers/spi/tpm/tpm.c
++++ b/src/drivers/spi/tpm/tpm.c
+@@ -45,6 +45,9 @@ static struct spi_slave g_spi_slave CAR_GLOBAL;
+ /* Cached TPM device identification. */
+ static struct tpm2_info g_tpm_info CAR_GLOBAL;
+ 
++/* is TPM available? */
++static unsigned tpm_detected CAR_GLOBAL;
++
+ /*
+  * TODO(vbendeb): make CONFIG_DEBUG_TPM an int to allow different level of
+  * debug traces. Right now it is either 0 or 1.
+@@ -457,10 +460,12 @@ int tpm2_init(struct spi_slave *spi_if)
+ 	}
+ 
+ 	if (!retries) {
++		car_set_var(tpm_detected, 0);
+ 		printk(BIOS_ERR, "\n%s: Failed to connect to the TPM\n",
+ 		       __func__);
+ 		return -1;
+-	}
++	} else
++		car_set_var(tpm_detected, 1);
+ 
+ 	printk(BIOS_INFO, " done!\n");
+ 
+@@ -728,3 +733,14 @@ size_t tpm2_process_command(const void *tpm2_command, size_t command_size,
+ 
+ 	return payload_size;
+ }
++
++unsigned int is_tpm_detected(void)
++{
++	int tpm_present = car_get_var(tpm_detected);
++	if (tpm_present == 0)
++		return 0;
++	else if (tpm_present == 1)
++		return 1;
++	else
++		return 0;
++}
+diff --git a/src/security/tpm/tis.h b/src/security/tpm/tis.h
+index c410838fc21a..8f33fb264343 100644
+--- a/src/security/tpm/tis.h
++++ b/src/security/tpm/tis.h
+@@ -97,4 +97,15 @@ int tis_sendrecv(const u8 *sendbuf, size_t send_size, u8 *recvbuf,
+  */
+ int tis_plat_irq_status(void);
+ 
++/*
++ * This function is_tpm_detected() sets tpm_detection value to be 1 upon
++ * TPM detection.
++ * The value is writted to the specific region of SRAM which will retain
++ * the TPM Detection information between various stages of the bootloader.
++ *
++ * Returns 0 if TPM is not detected
++ * Returns 1 if TPM is detected
++ */
++unsigned int is_tpm_detected(void);
++
+ #endif /* TIS_H_ */
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

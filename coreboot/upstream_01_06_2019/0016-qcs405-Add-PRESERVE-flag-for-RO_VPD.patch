@@ -1,0 +1,30 @@
+From cea3f5cad29f173dff7517f971541729f78c9e54 Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Mon, 27 May 2019 18:54:45 +0530
+Subject: [PATCH 16/32] qcs405: Add PRESERVE flag for RO_VPD
+
+Add PRESERVE flag to preserve the VPD data.
+
+Change-Id: I78ab4de31030465345c5ae58813bfed5e27494fb
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/mainboard/google/mistral/chromeos.fmd | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/mainboard/google/mistral/chromeos.fmd b/src/mainboard/google/mistral/chromeos.fmd
+index 633df2ee4243..76cdd50d9148 100644
+--- a/src/mainboard/google/mistral/chromeos.fmd
++++ b/src/mainboard/google/mistral/chromeos.fmd
+@@ -22,7 +22,7 @@ FLASH@0x0 8M {
+ 			GBB 0x2f00
+ 			RO_FRID 0x100
+ 		}
+-		RO_VPD 128K
++		RO_VPD(PRESERVE) 128K
+ 		RO_DDR_TRAINING(PRESERVE) 8K
+ 	}
+ 
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

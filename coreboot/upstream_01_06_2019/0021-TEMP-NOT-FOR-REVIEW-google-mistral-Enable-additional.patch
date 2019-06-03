@@ -1,0 +1,33 @@
+From 793faf4814d1f0c6478a5c9c3a5e6ccbc5bdff46 Mon Sep 17 00:00:00 2001
+From: santhosh hassan <sahassan@google.com>
+Date: Wed, 30 Jan 2019 22:15:56 -0800
+Subject: [PATCH 21/32] TEMP: NOT FOR REVIEW: google/mistral: Enable additional
+ GBB flags in vboot
+
+Enable GBB_FLAG_FORCE_MANUAL_RECOVERY and
+GBB_FLAG_DEV_SCREEN_SHORT_DELAY as additional default flags.
+
+Change-Id: Ic0a00c6a7bfa5090461c2c9da0bc6ee73118ca74
+Signed-off-by: Santhosh Hassan <sahassan@google.com>
+---
+ src/mainboard/google/mistral/Kconfig | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/mainboard/google/mistral/Kconfig b/src/mainboard/google/mistral/Kconfig
+index 518dcfc50e30..f987123d8e05 100644
+--- a/src/mainboard/google/mistral/Kconfig
++++ b/src/mainboard/google/mistral/Kconfig
+@@ -19,7 +19,9 @@ config BOARD_SPECIFIC_OPTIONS
+ config VBOOT
+ 	select VBOOT_VBNV_FLASH
+ 	select VBOOT_NO_BOARD_SUPPORT
++	select GBB_FLAG_DEV_SCREEN_SHORT_DELAY
+ 	select GBB_FLAG_FORCE_DEV_SWITCH_ON
++	select GBB_FLAG_FORCE_MANUAL_RECOVERY
+ 
+ config MAINBOARD_DIR
+ 	string
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

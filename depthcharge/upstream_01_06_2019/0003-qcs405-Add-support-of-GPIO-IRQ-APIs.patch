@@ -1,0 +1,74 @@
+From 09bdedce1536a885feee98634b3d2b2738135879 Mon Sep 17 00:00:00 2001
+From: Taniya Das <tdas@codeaurora.org>
+Date: Wed, 3 Apr 2019 15:01:29 +0530
+Subject: [PATCH 03/18] qcs405: Add support of GPIO IRQ APIs
+
+Introduces new and required GPIO IRQ APIs in
+depthcharge GPIO driver.
+
+Change-Id: I6af3e9891f66299e4e3289395b8dd11a2339fbc4
+Signed-off-by: Shefali Jain <shefjain@codeaurora.org>
+Signed-off-by: Taniya Das <tdas@codeaurora.org>
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/drivers/gpio/qcs405.c | 24 ++++++++++++++++++++++++
+ src/drivers/gpio/qcs405.h |  2 ++
+ 2 files changed, 26 insertions(+)
+
+diff --git a/src/drivers/gpio/qcs405.c b/src/drivers/gpio/qcs405.c
+index a2042ebd5a5b..e68b7f212278 100644
+--- a/src/drivers/gpio/qcs405.c
++++ b/src/drivers/gpio/qcs405.c
+@@ -19,6 +19,20 @@
+ #include "drivers/gpio/gpio.h"
+ #include "qcs405.h"
+ 
++static int qcs405_gpio_irq_status(GpioOps *me)
++{
++	assert(me);
++	uint32_t int_status;
++	Qcs405GpioCfg *gpio_cfg = container_of(me, Qcs405GpioCfg, ops);
++	TlmmGpio *regs = (void *)(uintptr_t)gpio_cfg->gpio.addr;
++
++	int_status = !!read32(&regs->intr_status);
++	if (int_status)
++		write32(&regs->intr_status, 0);
++
++	return int_status;
++}
++
+ static int qcs405_gpio_get(struct GpioOps *me)
+ {
+ 	assert(me);
+@@ -68,3 +82,13 @@ Qcs405GpioCfg *new_qcs405_gpio_output(qcs405GpioSpec gpio)
+ 	gpio_cfg->ops.set = &qcs405_gpio_set;
+ 	return gpio_cfg;
+ }
++
++Qcs405GpioCfg *new_qcs405_gpio_latched(qcs405GpioSpec gpio)
++{
++	Qcs405GpioCfg *gpio_cfg;
++
++	gpio_cfg = xzalloc(sizeof(Qcs405GpioCfg));
++	gpio_cfg->gpio = gpio;
++	gpio_cfg->ops.get = &qcs405_gpio_irq_status;
++	return gpio_cfg;
++}
+diff --git a/src/drivers/gpio/qcs405.h b/src/drivers/gpio/qcs405.h
+index 8976986c9d0b..29e2b8741e40 100644
+--- a/src/drivers/gpio/qcs405.h
++++ b/src/drivers/gpio/qcs405.h
+@@ -187,7 +187,9 @@ enum {
+ 
+ Qcs405GpioCfg *new_qcs405_gpio_input(qcs405GpioSpec gpio);
+ Qcs405GpioCfg *new_qcs405_gpio_output(qcs405GpioSpec gpio);
++Qcs405GpioCfg *new_qcs405_gpio_latched(qcs405GpioSpec gpio);
+ GpioOps *new_qcs405_gpio_input_from_coreboot(uint32_t gpio);
+ GpioOps *new_qcs405_gpio_output_from_coreboot(uint32_t gpio);
++GpioOps *new_qcs405_gpio_latched_from_coreboot(uint32_t gpio);
+ 
+ #endif // _SOC_QUALCOMM_QCS405_GPIO_H_
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

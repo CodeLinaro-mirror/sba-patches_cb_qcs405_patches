@@ -1,0 +1,30 @@
+From b47d362ffd293bd1f6a8366a2df5469213466322 Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Fri, 31 May 2019 22:47:43 +0530
+Subject: [PATCH 18/32] qcs405: Update bootblock size
+
+Increase the size of bootblock from 96K to 128K.
+
+Change-Id: Ifc6e7239ed2978a8490fa229945ebd5ed9182298
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/mainboard/google/mistral/chromeos.fmd | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/mainboard/google/mistral/chromeos.fmd b/src/mainboard/google/mistral/chromeos.fmd
+index 76cdd50d9148..4d5f666ce8e8 100644
+--- a/src/mainboard/google/mistral/chromeos.fmd
++++ b/src/mainboard/google/mistral/chromeos.fmd
+@@ -16,7 +16,7 @@
+ FLASH@0x0 8M {
+ 	WP_RO 4M {
+ 		RO_SECTION 0x204000 {
+-			BOOTBLOCK 96K
++			BOOTBLOCK 128K
+ 			COREBOOT(CBFS)
+ 			FMAP@0x200000 0x1000
+ 			GBB 0x2f00
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

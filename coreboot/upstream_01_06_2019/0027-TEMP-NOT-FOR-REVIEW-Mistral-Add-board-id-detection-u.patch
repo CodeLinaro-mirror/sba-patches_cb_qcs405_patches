@@ -1,0 +1,57 @@
+From d552abe57f960373d1fa334a6a43d988bea5ce2d Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Fri, 8 Mar 2019 17:53:03 +0530
+Subject: [PATCH 27/32] TEMP: NOT FOR REVIEW: Mistral: Add board id detection
+ using TPM
+
+This patch adds support to select the board id
+based on the TPM availability.
+
+Change-Id: Ib75d51a21a6129e3650e2af24ff85f37a462591b
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/mainboard/google/mistral/boardid.c | 20 +++++++++++++++++++-
+ 1 file changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/src/mainboard/google/mistral/boardid.c b/src/mainboard/google/mistral/boardid.c
+index 7fba34be5fd5..1b8f00219f66 100644
+--- a/src/mainboard/google/mistral/boardid.c
++++ b/src/mainboard/google/mistral/boardid.c
+@@ -16,6 +16,8 @@
+ #include <boardid.h>
+ #include <gpio.h>
+ #include <console/console.h>
++#include <security/tpm/tis.h>
++#include <security/tpm/tss.h>
+ #include <stdlib.h>
+ 
+ /*
+@@ -32,7 +34,23 @@ static uint32_t get_board_id(void)
+ 				[1] = GPIO(106),
+ 				[0] = GPIO(105)};
+ 
+-	bid = gpio_binary_first_base3_value(pins, ARRAY_SIZE(pins));
++	tlcl_lib_init();
++	if (is_tpm_detected() == 0) {
++		bid = 25;        /* Assign 25 for EVB boards */
++		printk(BIOS_DEBUG, "EVB Board ID: %d\n", bid);
++	} else {
++		bid = 0;         /* Assign 0 for Proto boards */
++
++		/* The board id assigned for Proto boards is 0.
++		 * Since gpios are not wired in the initial phase,
++		 * we will get 0 whihch is a coincidence.
++		 * To make sure it starts working, after gpios are
++		 * wired, reassign the value read from gpios to id.
++		 */
++		bid = gpio_binary_first_base3_value(pins, ARRAY_SIZE(pins));
++
++		printk(BIOS_DEBUG, "Proto Board ID: %d\n", bid);
++	}
+ 
+ 	return bid;
+ }
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+

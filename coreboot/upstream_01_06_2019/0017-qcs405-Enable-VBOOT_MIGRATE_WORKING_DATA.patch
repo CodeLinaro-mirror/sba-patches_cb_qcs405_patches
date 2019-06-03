@@ -1,0 +1,31 @@
+From 8b6a0b2de12441b02cdfafe0cab3fe4390004a63 Mon Sep 17 00:00:00 2001
+From: Nitheesh Sekar <nsekar@codeaurora.org>
+Date: Tue, 28 May 2019 15:52:06 +0530
+Subject: [PATCH 17/32] qcs405: Enable VBOOT_MIGRATE_WORKING_DATA
+
+Enable VBOOT MIGRATE_WORKING_DATA so that the data
+required by depthcharge is copied into the coreboot tables
+and made available to depthcharge after BOOT_IMEM is cleansed.
+
+Change-Id: I0317b73d24b07553672695998589f86677e0be64
+Signed-off-by: Nitheesh Sekar <nsekar@codeaurora.org>
+---
+ src/soc/qualcomm/qcs405/Kconfig | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/soc/qualcomm/qcs405/Kconfig b/src/soc/qualcomm/qcs405/Kconfig
+index 1c8a30a06c4d..696abd40ece1 100644
+--- a/src/soc/qualcomm/qcs405/Kconfig
++++ b/src/soc/qualcomm/qcs405/Kconfig
+@@ -20,6 +20,7 @@ config VBOOT
+ 	select VBOOT_SEPARATE_VERSTAGE
+ 	select VBOOT_RETURN_FROM_VERSTAGE
+ 	select VBOOT_STARTS_IN_BOOTBLOCK
++	select VBOOT_MIGRATE_WORKING_DATA
+ 
+ config QCS405_BLSP_SPI
+ 	bool
+-- 
+The Qualcomm Innovation Center, Inc. is a member of the Code Aurora Forum,
+a Linux Foundation Collaborative Project
+
